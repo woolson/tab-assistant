@@ -3,6 +3,7 @@ import { InsertRowRightOutlined, SettingOutlined } from '@ant-design/icons';
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { render } from 'react-dom';
 import Header, { PopupPageKey } from './Header';
+import type { SettingsTab } from './Setting/SettingsTabs';
 import './index.less';
 import '../../common/styles/font.less';
 import { StorageKeyEnum } from '@/common/const';
@@ -121,6 +122,7 @@ const PopupApp: React.FC<{
 }> = ({ surface, isDarkMode, themeMode, setThemeMode }) => {
   const { language, t } = useI18n();
   const [activeKey, setActiveKey] = useState<PopupPageKey>(previewPageOverride || 'tabOverview');
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
   const [showSidePanelGuide, setShowSidePanelGuide] = useState(previewSidePanelGuide);
   const [highlightToolbarEntry, setHighlightToolbarEntry] = useState(false);
   const [decisionLogEnabled, setDecisionLogEnabled] = useState<boolean>();
@@ -176,8 +178,19 @@ const PopupApp: React.FC<{
 
   const goToToolbarEntrySetting = () => {
     setShowSidePanelGuide(false);
+    setSettingsTab('appearance');
     setHighlightToolbarEntry(true);
     setActiveKey('setting');
+  };
+
+  const changePage = (page: PopupPageKey) => {
+    setActiveKey(page);
+    if (page !== 'setting') setHighlightToolbarEntry(false);
+  };
+
+  const changeSettingsTab = (tab: SettingsTab) => {
+    setSettingsTab(tab);
+    setHighlightToolbarEntry(false);
   };
 
   return (
@@ -197,7 +210,7 @@ const PopupApp: React.FC<{
       >
         <Header
           activeKey={visibleKey}
-          onChange={setActiveKey}
+          onChange={changePage}
           surface={surface}
           showDecisionLog={decisionLogEnabled === true}
         />
@@ -210,6 +223,8 @@ const PopupApp: React.FC<{
           {visibleKey === 'setting' && (
             <LazyTabPane>
               <Setting
+                activeTab={settingsTab}
+                onTabChange={changeSettingsTab}
                 themeMode={themeMode}
                 onThemeModeChange={setThemeMode}
                 highlightToolbarEntry={highlightToolbarEntry}

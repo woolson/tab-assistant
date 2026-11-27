@@ -8,6 +8,7 @@ import { TabAssistantConfig, ThemeMode, ToolbarEntryMode } from '@/pages/Backgro
 import { languageOptions, TranslationKey, useI18n } from '@/common/i18n';
 import { requestClearAiDecisionLog } from '@/pages/Background/aiDecisionLog';
 import QuickSearchSettings from './QuickSearchSettings';
+import SettingsTabs, { settingsPanelId, settingsTabId, type SettingsTab } from './SettingsTabs';
 import { quickSearchAppearance } from '@/common/quickSearchAppearance';
 import './style.less';
 
@@ -22,7 +23,22 @@ const toolbarEntryOptions: Array<{ value: ToolbarEntryMode; labelKey: Translatio
   { value: 'sidepanel', labelKey: 'toolbarEntrySidePanel' },
 ];
 
+const SettingsPanel: React.FC<{ tab: SettingsTab; activeTab: SettingsTab }> = ({ tab, activeTab, children }) => (
+  <div
+    id={settingsPanelId(tab)}
+    className="settings-scroll-content"
+    role="tabpanel"
+    aria-labelledby={settingsTabId(tab)}
+    hidden={activeTab !== tab}
+    tabIndex={activeTab === tab ? 0 : -1}
+  >
+    {children}
+  </div>
+);
+
 interface SettingProps {
+  activeTab: SettingsTab;
+  onTabChange: (tab: SettingsTab) => void;
   themeMode: ThemeMode;
   onThemeModeChange: (themeMode: ThemeMode) => void;
   highlightToolbarEntry?: boolean;
@@ -30,7 +46,15 @@ interface SettingProps {
   onDecisionLogEnabledChange: (enabled: boolean) => Promise<void>;
 }
 
-export const Setting = memo<SettingProps>(({ themeMode, onThemeModeChange, highlightToolbarEntry = false, decisionLogEnabled, onDecisionLogEnabledChange }) => {
+export const Setting = memo<SettingProps>(({
+  activeTab,
+  onTabChange,
+  themeMode,
+  onThemeModeChange,
+  highlightToolbarEntry = false,
+  decisionLogEnabled,
+  onDecisionLogEnabledChange,
+}) => {
   const [form] = useForm<TabAssistantConfig['setting']>();
   const [defaultOptions, setDefaultOptions] = useState<Array<{ value: string; label: string }>>([]);
   const { language, setLanguage, t } = useI18n();
@@ -53,13 +77,13 @@ export const Setting = memo<SettingProps>(({ themeMode, onThemeModeChange, highl
   };
 
   useEffect(() => {
-    if (!highlightToolbarEntry) return;
+    if (!highlightToolbarEntry || activeTab !== 'appearance') return;
 
     const frameId = window.requestAnimationFrame(() => {
       document.querySelector('.toolbar-entry-setting')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     return () => window.cancelAnimationFrame(frameId);
-  }, [highlightToolbarEntry]);
+  }, [activeTab, highlightToolbarEntry]);
 
   useEffect(() => {
     const loadSettings = async () => {
@@ -117,124 +141,136 @@ export const Setting = memo<SettingProps>(({ themeMode, onThemeModeChange, highl
 
   return (
     <section className="popup-screen tab-assistant-setting">
-      <PageHeader title={t('tabSettings')} subtitle={t('settingsDescription')} />
+      <PageHeader title={t('tabSettings')} />
 
       <Form form={form} layout="vertical" onFinish={onFinish} className="settings-form">
-        <div className="settings-scroll-content">
-          <section className="settings-section">
-            <h2><span />{t('languageSection')}</h2>
+        <div className="settings-body">
+          <SettingsTabs activeTab={activeTab} onChange={onTabChange} showDecisionLog />
 
-            <div className="settings-preferences-grid">
-              <Form.Item
-                label={t('themeSetting')}
-                name="theme"
-                extra={t('themeSettingExtra')}
-              >
-                <Segmented
-                  block
-                  options={themeOptions.map(option => ({
-                    value: option.value,
-                    label: t(option.labelKey),
-                  }))}
-                />
-              </Form.Item>
+          <SettingsPanel tab="appearance" activeTab={activeTab}>
+            <section className="settings-section">
+              <h2><span />{t('languageSection')}</h2>
 
-              <Form.Item
-                label={t('languageSetting')}
-                name="language"
-                extra={t('languageSettingExtra')}
-              >
-                <Segmented
-                  block
-                  options={languageOptions.map(option => ({
-                    value: option.value,
-                    label: t(option.labelKey),
-                  }))}
-                />
-              </Form.Item>
+              <div className="settings-preferences-grid">
+                <Form.Item
+                  label={t('themeSetting')}
+                  name="theme"
+                  extra={t('themeSettingExtra')}
+                >
+                  <Segmented
+                    block
+                    options={themeOptions.map(option => ({
+                      value: option.value,
+                      label: t(option.labelKey),
+                    }))}
+                  />
+                </Form.Item>
 
-              <Form.Item
-                className={`toolbar-entry-setting${highlightToolbarEntry ? ' is-guide-target' : ''}`}
-                label={t('toolbarEntrySetting')}
-                name="toolbarEntry"
-                extra={t('toolbarEntrySettingExtra')}
-              >
-                <Segmented
-                  block
-                  options={toolbarEntryOptions.map(option => ({
-                    value: option.value,
-                    label: t(option.labelKey),
-                  }))}
-                />
-              </Form.Item>
-            </div>
-          </section>
+                <Form.Item
+                  label={t('languageSetting')}
+                  name="language"
+                  extra={t('languageSettingExtra')}
+                >
+                  <Segmented
+                    block
+                    options={languageOptions.map(option => ({
+                      value: option.value,
+                      label: t(option.labelKey),
+                    }))}
+                  />
+                </Form.Item>
 
-          <QuickSearchSettings />
-
-          <section className="settings-section">
-            <h2><span />{t('groupNamingSection')}</h2>
-
-            <Form.Item
-              label={t('groupNameIgnoreWords')}
-              name="removeKeywordList"
-              extra={t('groupNameIgnoreWordsExtra')}
-            >
-              <Select
-                allowClear
-                open={false}
-                mode="tags"
-                placeholder={t('ignoreWordsPlaceholder')}
-                options={defaultOptions}
-              />
-            </Form.Item>
-          </section>
-
-          <section className="settings-section decision-log-setting">
-            <h2><span />{t('decisionLogSection')}</h2>
-            <Form.Item label={t('decisionLogEnableSetting')} extra={t('decisionLogEnableSettingExtra')}>
-              <div className="decision-log-controls">
-                <Switch
-                  aria-label={t('decisionLogEnableSetting')}
-                  checked={decisionLogEnabled === true}
-                  disabled={decisionLogEnabled === undefined || savingDecisionLog}
-                  loading={savingDecisionLog}
-                  onChange={enabled => void toggleDecisionLog(enabled)}
-                />
-                <Button icon={<DeleteOutlined />} loading={clearingDecisionLog} onClick={() => void clearDecisionLog()}>
-                  {t('decisionLogClearExisting')}
-                </Button>
+                <Form.Item
+                  className={`toolbar-entry-setting${highlightToolbarEntry ? ' is-guide-target' : ''}`}
+                  label={t('toolbarEntrySetting')}
+                  name="toolbarEntry"
+                  extra={t('toolbarEntrySettingExtra')}
+                >
+                  <Segmented
+                    block
+                    options={toolbarEntryOptions.map(option => ({
+                      value: option.value,
+                      label: t(option.labelKey),
+                    }))}
+                  />
+                </Form.Item>
               </div>
-            </Form.Item>
-          </section>
+            </section>
+          </SettingsPanel>
 
-          <section className="settings-section">
-            <h2><span />{t('autoCloseSection')}</h2>
+          <SettingsPanel tab="search" activeTab={activeTab}>
+            <QuickSearchSettings />
+          </SettingsPanel>
 
-            <Form.Item
-              className="auto-close-enable-setting"
-              label={t('autoCloseEnableSetting')}
-              name="autoCloseEnabled"
-              valuePropName="checked"
-              extra={t('autoCloseEnableSettingExtra')}
-            >
-              <Switch />
-            </Form.Item>
+          <SettingsPanel tab="groupNaming" activeTab={activeTab}>
+            <section className="settings-section">
+              <h2><span />{t('groupNamingSection')}</h2>
 
-            <Form.Item
-              label={t('autoCloseTimeoutSetting')}
-              name="autoCloseMinutes"
-              extra={t('autoCloseTimeoutSettingExtra')}
-            >
-              <InputNumber
-                min={1}
-                max={7 * 24 * 60}
-                precision={0}
-                disabled={!autoCloseEnabled}
-                addonAfter={t('minutesUnit')}
-              />
-            </Form.Item>
-          </section>
+              <Form.Item
+                label={t('groupNameIgnoreWords')}
+                name="removeKeywordList"
+                extra={t('groupNameIgnoreWordsExtra')}
+              >
+                <Select
+                  allowClear
+                  open={false}
+                  mode="tags"
+                  placeholder={t('ignoreWordsPlaceholder')}
+                  options={defaultOptions}
+                />
+              </Form.Item>
+            </section>
+          </SettingsPanel>
+
+          <SettingsPanel tab="autoClose" activeTab={activeTab}>
+            <section className="settings-section">
+              <h2><span />{t('autoCloseSection')}</h2>
+
+              <Form.Item
+                className="auto-close-enable-setting"
+                label={t('autoCloseEnableSetting')}
+                name="autoCloseEnabled"
+                valuePropName="checked"
+                extra={t('autoCloseEnableSettingExtra')}
+              >
+                <Switch />
+              </Form.Item>
+
+              <Form.Item
+                label={t('autoCloseTimeoutSetting')}
+                name="autoCloseMinutes"
+                extra={t('autoCloseTimeoutSettingExtra')}
+              >
+                <InputNumber
+                  min={1}
+                  max={7 * 24 * 60}
+                  precision={0}
+                  disabled={!autoCloseEnabled}
+                  addonAfter={t('minutesUnit')}
+                />
+              </Form.Item>
+            </section>
+          </SettingsPanel>
+
+          <SettingsPanel tab="decisionLog" activeTab={activeTab}>
+            <section className="settings-section decision-log-setting">
+              <h2><span />{t('decisionLogSection')}</h2>
+              <Form.Item label={t('decisionLogEnableSetting')} extra={t('decisionLogEnableSettingExtra')}>
+                <div className="decision-log-controls">
+                  <Switch
+                    aria-label={t('decisionLogEnableSetting')}
+                    checked={decisionLogEnabled === true}
+                    disabled={decisionLogEnabled === undefined || savingDecisionLog}
+                    loading={savingDecisionLog}
+                    onChange={enabled => void toggleDecisionLog(enabled)}
+                  />
+                  <Button icon={<DeleteOutlined />} loading={clearingDecisionLog} onClick={() => void clearDecisionLog()}>
+                    {t('decisionLogClearExisting')}
+                  </Button>
+                </div>
+              </Form.Item>
+            </section>
+          </SettingsPanel>
         </div>
 
         <div className="settings-footer">

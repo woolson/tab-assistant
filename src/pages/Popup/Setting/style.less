@@ -35,10 +35,9 @@
 .quick-search-preview-input, .quick-search-preview-result { position: relative; z-index: 3; }
 
 .tab-assistant-setting .page-header {
-  min-height: 57px;
+  align-items: center;
+  min-height: 40px;
   margin-bottom: 7px;
-  padding-bottom: 15px;
-  border-bottom: 1px solid #e4e9f0;
 }
 
 .settings-form {
@@ -49,12 +48,79 @@
   overflow: hidden;
 }
 
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.settings-tabs {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 8px;
+  border-bottom: 0.5px solid #e4e9f0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.settings-tab {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: #526178;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  color: #1959bd;
+}
+
+.settings-tab[aria-selected='true'] {
+  color: #1959bd;
+  border-bottom-color: #2167f3;
+}
+
+.settings-tab:focus-visible {
+  outline: 2px solid #2167f3;
+  outline-offset: -2px;
+}
+
+.is-dark .settings-tabs {
+  border-bottom-color: #263345;
+}
+
+.is-dark .settings-tab {
+  color: #aebdd2;
+}
+
+.is-dark .settings-tab:hover,
+.is-dark .settings-tab[aria-selected='true'] {
+  color: #bbd5ff;
+}
+
+.is-dark .settings-tab[aria-selected='true'] {
+  border-bottom-color: #7eb0ff;
+}
+
 .settings-scroll-content {
   flex: 1 1 auto;
+  min-width: 0;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+.settings-scroll-content:focus-visible {
+  outline: 2px solid #2167f3;
+  outline-offset: -2px;
 }
 
 .surface-popup .tab-assistant-setting {
@@ -62,7 +128,8 @@
   padding-bottom: 0;
 }
 
-.surface-popup .tab-assistant-setting .page-header {
+.surface-popup .tab-assistant-setting .page-header,
+.surface-popup .settings-tabs {
   margin-right: 20px;
 }
 
@@ -72,7 +139,6 @@
 
 .settings-section {
   padding: 14px 3px 10px;
-  border-bottom: 1px solid #e4e9f0;
 }
 
 .settings-section h2 {
@@ -200,12 +266,6 @@
   box-shadow: none;
 }
 
-.is-dark .tab-assistant-setting .page-header,
-.is-dark .settings-section,
-.is-dark .settings-footer {
-  border-bottom-color: #263345;
-}
-
 .is-dark .settings-footer {
   background: #101722;
   border-top-color: #263345;
@@ -273,16 +333,18 @@
   padding-left: 0;
 }
 
-.surface-sidepanel .settings-form {
-  overflow: hidden;
+.surface-sidepanel .settings-tabs {
+  gap: 2px;
+  margin-inline: clamp(12px, 4vw, 18px);
+}
+
+.surface-sidepanel .settings-tab {
+  padding-inline: 6px;
+  font-size: 12px;
 }
 
 .surface-sidepanel .settings-scroll-content {
-  padding-right: clamp(12px, 4vw, 18px);
-  padding-left: clamp(12px, 4vw, 18px);
-  overflow-x: hidden;
-  overflow-y: auto;
-  scrollbar-width: thin;
+  padding-inline: clamp(12px, 4vw, 18px);
 }
 
 .surface-sidepanel .settings-preferences-grid {
