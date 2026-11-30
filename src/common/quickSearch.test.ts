@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { isQuickSearchUrl, prepareQuickSearch, quickSearchKey, searchQuickSearch, quickSearchFallbackReason, quickSearchFaviconUrl, quickSearchSize, recoverQuickSearchHistoryTitles, type QuickSearchItem } from './quickSearch.ts'
+import { isQuickSearchUrl, prepareQuickSearch, quickSearchKey, searchQuickSearch, quickSearchFallbackReason, quickSearchFaviconUrl, quickSearchSize, quickSearchVisibleNumberIndices, recoverQuickSearchHistoryTitles, type QuickSearchItem } from './quickSearch.ts'
 
 function tab(id: number, title: string, url = `https://example.com/${id}`, extra: Partial<QuickSearchItem> = {}): QuickSearchItem {
   return { key: `tab:${id}`, kind: 'tab', id: String(id), title, url, ...extra }
@@ -148,6 +148,66 @@ test('left and right cycle through source types in both directions, even when re
   assert.deepEqual(quickSearchKey('ArrowLeft', false, 0, 0, 'history'), { filter: 'bookmark' })
   assert.deepEqual(quickSearchKey('ArrowLeft', false, 0, 3, 'bookmark'), { filter: 'tab' })
   assert.deepEqual(quickSearchKey('ArrowLeft', false, 0, 1, 'tab'), { filter: 'all' })
+})
+
+test('Cmd/Ctrl+Enter searches the web even without results, while normal Enter still opens the selection', () => {
+  for (const modifiers of [{ metaKey: true }, { ctrlKey: true }]) {
+    assert.deepEqual(quickSearchKey('Enter', false, 0, 0, 'history', modifiers), { search: true })
+    assert.deepEqual(quickSearchKey('Enter', false, 1, 3, 'tab', modifiers), { search: true })
+    assert.deepEqual(quickSearchKey('Enter', true, 1, 3, 'all', modifiers), {})
+  }
+  for (const modifiers of [{ metaKey: true, shiftKey: true }, { metaKey: true, altKey: true }, { metaKey: true, ctrlKey: true }]) {
+    assert.deepEqual(quickSearchKey('Enter', false, 0, 3, 'all', modifiers), {})
+  }
+  assert.deepEqual(quickSearchKey('Enter', false, 0, 3), { open: true })
+  assert.deepEqual(quickSearchKey('Enter', false, 0, 0), {})
+})
+
+test('Cmd+1–9 opens that result regardless of the current keyboard selection', () => {
+  for (let number = 1; number <= 9; number++) {
+    assert.deepEqual(quickSearchKey(String(number), false, 6, 12, 'all', { metaKey: true }), { openIndex: number - 1 })
+  }
+  const results = searchQuickSearch(prepareQuickSearch([tab(1, 'Unrelated tab'), bookmark('saved', 'Matching guide'), history('visited', 'Matching guide', 100)]), 'Matching', 'history')
+  const action = quickSearchKey('1', false, 0, results.length, 'history', { metaKey: true })
+  assert.equal(results[action.openIndex!].key, 'history:visited')
+})
+
+test('unavailable Cmd+number shortcuts are consumed without opening a result', () => {
+  assert.deepEqual(quickSearchKey('1', false, 0, 0, 'all', { metaKey: true }), { consume: true })
+  assert.deepEqual(quickSearchKey('4', false, 0, 3, 'bookmark', { metaKey: true }), { consume: true })
+  assert.deepEqual(quickSearchKey('3', false, 0, 3, 'bookmark', { metaKey: true }), { openIndex: 2 })
+})
+
+test('visible numbering starts at the first readable icon and excludes clipped or hidden icons', () => {
+  const icons = [{ top: -50, bottom: -15 }, { top: -10, bottom: 25 }, { top: 30, bottom: 65 }, { top: 75, bottom: 110 }, { top: 140, bottom: 175 }, { top: 0, bottom: 0 }]
+  assert.deepEqual(quickSearchVisibleNumberIndices(icons, 0, 160), [2, 3])
+  assert.deepEqual(quickSearchVisibleNumberIndices(icons, 0, 0), [])
+})
+
+test('visible numbering is capped at nine and reassigns shortcuts after the viewport moves', () => {
+  const icons = Array.from({ length: 20 }, (_, index) => ({ top: index * 40 + 5, bottom: index * 40 + 40 }))
+  assert.deepEqual(quickSearchVisibleNumberIndices(icons, 0, 800), [0, 1, 2, 3, 4, 5, 6, 7, 8])
+  const visible = quickSearchVisibleNumberIndices(icons, 400, 560)
+  assert.deepEqual(visible, [10, 11, 12, 13])
+  assert.deepEqual(quickSearchKey('1', false, 0, 20, 'all', { metaKey: true }, visible), { openIndex: 10 })
+  assert.deepEqual(quickSearchKey('4', false, 0, 20, 'all', { metaKey: true }, visible), { openIndex: 13 })
+  assert.deepEqual(quickSearchKey('5', false, 0, 20, 'all', { metaKey: true }, visible), { consume: true })
+})
+
+test('empty visible areas cannot open offscreen results and other navigation keeps its normal meaning', () => {
+  assert.deepEqual(quickSearchKey('1', false, 0, 20, 'all', { metaKey: true }, []), { consume: true })
+  assert.deepEqual(quickSearchKey('1', false, 0, 3, 'all', { metaKey: true }, [12]), { consume: true })
+  assert.deepEqual(quickSearchKey('ArrowDown', false, 0, 20, 'all', {}, [10, 11]), { select: 1 })
+  assert.deepEqual(quickSearchKey('Enter', false, 10, 20, 'all', {}, [10, 11]), { open: true })
+  assert.deepEqual(quickSearchKey('Enter', false, 0, 20, 'all', { metaKey: true }, []), { search: true })
+})
+
+test('numeric quick-open ignores plain digits, IME and additional modifiers', () => {
+  for (const modifiers of [{}, { ctrlKey: true }, { metaKey: true, ctrlKey: true }, { metaKey: true, altKey: true }, { metaKey: true, shiftKey: true }]) {
+    assert.deepEqual(quickSearchKey('1', false, 0, 5, 'all', modifiers), {})
+  }
+  assert.deepEqual(quickSearchKey('1', true, 0, 5, 'all', { metaKey: true }), {})
+  for (const key of ['0', '10', 'a', 'Meta']) assert.deepEqual(quickSearchKey(key, false, 0, 12, 'all', { metaKey: true }), {})
 })
 
 test('favicon requests use the browser extension endpoint with safely encoded page URLs', t => {

@@ -1,0 +1,23 @@
+/** 每次发布在这里维护实际开放的功能，升级介绍与关于页共用。 */
+export const CURRENT_RELEASE = {
+  version: '1.8.0',
+  date: '2026-11-27',
+  highlights: [
+    { id: 'semanticSearch', title: 'updateSemanticSearchTitle', description: 'updateSemanticSearchDescription' },
+    { id: 'pageIndex', title: 'updatePageIndexTitle', description: 'updatePageIndexDescription' },
+    { id: 'grouping', title: 'updateGroupingTitle', description: 'updateGroupingDescription' },
+    { id: 'settings', title: 'updateSettingsTitle', description: 'updateSettingsDescription' },
+  ] as const,
+}
+
+export const RELEASE_170 = {
+  version: '1.7.0',
+  date: '2026-11-22',
+  highlights: [
+    { id: 'search', title: 'changelog1704Title', description: 'updateSearchDescription' },
+    { id: 'autoClose', title: 'updateAutoCloseTitle', description: 'updateAutoCloseDescription' },
+    { id: 'appearance', title: 'updateAppearanceTitle', description: 'updateAppearanceDescription' },
+  ] as const,
+}
+
+export type ReleaseHighlight = (typeof CURRENT_RELEASE.highlights)[number] | (typeof RELEASE_170.highlights)[number]

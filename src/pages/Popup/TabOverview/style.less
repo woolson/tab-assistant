@@ -14,7 +14,7 @@
   width: 152px;
   height: 34px;
   border-color: #dce2ec;
-  border-radius: 8px;
+  border-radius: 16px;
   box-shadow: none;
   font-size: 13px;
 }
@@ -52,8 +52,8 @@
   --group-color: #8a94a4;
   flex: none;
   background: rgba(255, 255, 255, 0.76);
-  border: 1px solid #e3e8f0;
-  border-radius: 10px;
+  border: 0.5px solid #e3e8f0;
+  border-radius: 20px;
   contain-intrinsic-size: auto 44px;
   content-visibility: auto;
   overflow: hidden;
@@ -66,6 +66,7 @@
   height: 44px;
   padding: 0 17px 0 14px;
   color: #121a29;
+  border-radius: inherit;
   cursor: pointer;
   user-select: none;
 }
@@ -120,25 +121,67 @@
   width: 18px;
   color: #69758a;
   font-size: 12px;
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tab-group.is-expanded > .tab-group-header .tab-group-toggle-icon {
+  transform: rotate(90deg);
+}
+
+.tab-group-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    grid-template-rows 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 160ms ease,
+    visibility 0s linear 220ms;
+}
+
+.tab-group.is-expanded > .tab-group-content {
+  grid-template-rows: 1fr;
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 0s;
+}
+
+.tab-group-content-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tab-group-toggle-icon,
+  .tab-group-content {
+    transition: none;
+  }
 }
 
 .tab-group-close-button,
-.tab-close-button {
+.tab-group-save-button,
+.tab-close-button,
+.tab-auto-close-lock {
   width: 26px !important;
   height: 26px !important;
   min-width: 26px !important;
   padding: 0 !important;
   color: #536078;
-  border-radius: 7px !important;
+  border-radius: 14px !important;
 }
 
 .tab-group-close-button .anticon,
-.tab-close-button .anticon {
+.tab-group-save-button .anticon,
+.tab-close-button .anticon,
+.tab-auto-close-lock .anticon {
   font-size: 12px !important;
 }
 
 .tab-group-close-button:hover,
-.tab-close-button:hover {
+.tab-group-save-button:hover,
+.tab-close-button:hover,
+.tab-auto-close-lock:hover,
+.tab-auto-close-lock.is-locked {
   color: #2167f3 !important;
   background: #eef4ff !important;
 }
@@ -155,9 +198,25 @@
 
 .tab-group-rows {
   margin: 0 8px 8px;
-  border: 1px solid #e5e9f0;
-  border-radius: 8px;
+  border: 0;
+  border-radius: 16px;
   overflow: hidden;
+}
+
+@supports (corner-shape: squircle) {
+  .tab-overview :where(
+    .tab-search,
+    .tab-group,
+    .tab-group-header,
+    .tab-group-rows,
+    .tab-favicon,
+    .tab-group-count,
+    .tab-current-badge,
+    .tab-batch-bar,
+    .tab-overview-restore
+  ) {
+    corner-shape: squircle;
+  }
 }
 
 .tab-row {
@@ -167,8 +226,8 @@
   height: 39px;
   padding: 0 8px 0 12px;
   color: #1c2535;
-  background: rgba(255, 255, 255, 0.78);
-  border-bottom: 1px solid #e8ebf1;
+  background: #f3f7ff;
+  border: 0;
   cursor: pointer;
 }
 
@@ -176,16 +235,12 @@
   height: 44px;
 }
 
-.tab-row:last-child {
-  border-bottom: 0;
-}
-
 .tab-row:hover {
-  background: #f8faff;
+  background: #edf3ff;
 }
 
 .tab-row.is-current {
-  background: #f3f7ff;
+  background: #e7efff;
 }
 
 .tab-row:focus-visible {
@@ -198,9 +253,12 @@
   align-items: center;
   justify-content: center;
   flex: none;
-  width: 18px;
-  height: 18px;
+  width: 26px;
+  height: 26px;
   color: var(--group-color);
+  background: #e2eaf5;
+  border-radius: 10px;
+  overflow: hidden;
   font-size: 16px;
 }
 
@@ -243,8 +301,8 @@
   padding: 2px 7px;
   color: #2167f3;
   background: #eef4ff;
-  border: 1px solid #cfe0ff;
-  border-radius: 6px;
+  border: 0.5px solid #cfe0ff;
+  border-radius: 12px;
   font-size: 10px;
   font-weight: 600;
 }
@@ -257,9 +315,9 @@
 
 .tab-batch-bar {
   position: absolute;
-  right: 20px;
-  bottom: 15px;
-  left: 20px;
+  right: var(--popup-content-padding, 20px);
+  bottom: var(--popup-content-padding, 15px);
+  left: var(--popup-content-padding, 20px);
   z-index: 10;
   display: flex;
   align-items: center;
@@ -267,8 +325,8 @@
   height: 50px;
   padding: 0 12px;
   background: rgba(255, 255, 255, 0.96);
-  border: 1px solid #dfe5ee;
-  border-radius: 10px;
+  border: 0.5px solid #dfe5ee;
+  border-radius: 20px;
   box-shadow: 0 8px 22px rgba(34, 63, 110, 0.12);
 }
 
@@ -293,7 +351,7 @@
 
 .tab-batch-bar > .ant-btn {
   height: 31px;
-  border-radius: 7px;
+  border-radius: 14px;
   box-shadow: none;
   font-size: 12px;
 }
@@ -333,17 +391,32 @@
 }
 
 .is-dark .tab-row {
-  background: #151f2d;
-  border-bottom-color: #263345;
+  background: #18283e;
 }
 
 .is-dark .tab-row:hover,
 .is-dark .tab-row.is-current {
-  background: #19283e;
+  background: #203650;
 }
 
 .is-dark .tab-domain {
   color: #91a0b5;
+}
+
+.is-dark .tab-favicon {
+  background: #536783;
+}
+
+.is-dark .tab-auto-close-lock,
+.is-dark .tab-group-save-button {
+  color: #aab5c7;
+}
+
+.is-dark .tab-auto-close-lock:hover,
+.is-dark .tab-group-save-button:hover,
+.is-dark .tab-auto-close-lock.is-locked {
+  color: #a6c8ff !important;
+  background: #253c5d !important;
 }
 
 .surface-sidepanel .tab-overview .page-header {
@@ -418,7 +491,7 @@
 }
 
 .surface-sidepanel .tab-group {
-  border-radius: 10px;
+  border-radius: 20px;
   contain-intrinsic-size: auto 40px;
 }
 
@@ -430,7 +503,6 @@
 
 .surface-sidepanel .tab-group-rows {
   margin: 0;
-  border-width: 1px 0 0;
   border-radius: 0;
 }
 
@@ -442,8 +514,8 @@
 }
 
 .surface-sidepanel .tab-favicon {
-  width: 22px;
-  height: 22px;
+  width: 28px;
+  height: 28px;
 }
 
 .surface-sidepanel .tab-favicon img {
@@ -484,16 +556,20 @@
 }
 
 .surface-sidepanel .tab-group-close-button,
-.surface-sidepanel .tab-close-button {
+.surface-sidepanel .tab-group-save-button,
+.surface-sidepanel .tab-close-button,
+.surface-sidepanel .tab-auto-close-lock {
   width: 22px !important;
   height: 22px !important;
   min-width: 22px !important;
-  border-radius: 6px !important;
+  border-radius: 12px !important;
   font-size: 11px;
 }
 
 .surface-sidepanel .tab-group-close-button .anticon,
-.surface-sidepanel .tab-close-button .anticon {
+.surface-sidepanel .tab-group-save-button .anticon,
+.surface-sidepanel .tab-close-button .anticon,
+.surface-sidepanel .tab-auto-close-lock .anticon {
   font-size: 11px !important;
 }
 

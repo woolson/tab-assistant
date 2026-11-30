@@ -5,8 +5,10 @@ import { QUICK_SEARCH_TOGGLE, readQuickSearchShortcut, requestQuickSearch } from
 import { useI18n } from '@/common/i18n';
 import { quickSearchAppearance, quickSearchGlassVariables } from '@/common/quickSearchAppearance';
 import { createSearchGlass, type SearchGlassController } from '@/common/glass';
+import type { SettingsGuideSection } from './SettingsTabs';
+import SemanticSearchSettings from './SemanticSearchSettings';
 
-const QuickSearchSettings = () => {
+const QuickSearchSettings: React.FC<{ highlightSection?: SettingsGuideSection }> = ({ highlightSection }) => {
   const { t } = useI18n();
   const form = Form.useFormInstance();
   const material = Form.useWatch('quickSearchMaterial', form);
@@ -48,19 +50,29 @@ const QuickSearchSettings = () => {
         <div className="quick-search-preview-result"><span /><span /><span>↵</span></div>
       </div>
     </div>
-    <Form.Item name="quickSearchMaterial" label={t('quickSearchAppearance')} extra={t('quickSearchAppearanceExtra')}
-      getValueProps={value => ({ value: quickSearchAppearance({ quickSearchMaterial: value }).quickSearchMaterial })}>
-      <Segmented block options={[
-        { value: 'classic', label: t('quickSearchClassic') },
-        { value: 'frosted', label: t('quickSearchFrosted') },
-      ]} />
-    </Form.Item>
-    <div className="quick-search-setting-actions">
-      <kbd>{shortcut || t('quickSearchUnassigned')}</kbd>
-      <Button icon={<SearchOutlined />} onClick={() => void open()}>{t('quickSearchOpen')}</Button>
-      <Button onClick={configure}>{t('quickSearchConfigure')}</Button>
+    <div className="settings-preferences-grid">
+      <Form.Item
+        className="quick-search-appearance-setting"
+        name="quickSearchMaterial"
+        label={t('quickSearchAppearance')}
+        extra={t('quickSearchAppearanceExtra')}
+        getValueProps={value => ({ value: quickSearchAppearance({ quickSearchMaterial: value }).quickSearchMaterial })}
+      >
+        <Segmented block options={[
+          { value: 'classic', label: t('quickSearchClassic') },
+          { value: 'frosted', label: t('quickSearchFrosted') },
+        ]} />
+      </Form.Item>
+      <Form.Item className="quick-search-shortcut-setting" label={t('quickSearchShortcut')}>
+        <div className="quick-search-setting-actions" role="group" aria-label={t('quickSearchShortcut')}>
+          <kbd>{shortcut || t('quickSearchUnassigned')}</kbd>
+          <Button icon={<SearchOutlined />} onClick={() => void open()}>{t('quickSearchOpen')}</Button>
+          <Button onClick={configure}>{t('quickSearchConfigure')}</Button>
+        </div>
+      </Form.Item>
     </div>
     <p className="quick-search-appearance-save-hint">{t('quickSearchAppearanceSaveHint')}</p>
+    <SemanticSearchSettings highlighted={highlightSection === 'search'} pageIndexHighlighted={highlightSection === 'pageIndex'} />
   </section>;
 };
 

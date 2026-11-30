@@ -1,0 +1,27 @@
+{
+  "extensionId": "obdaljfdjocbdmpofhncldmfppjeemda",
+  "publisherId": "ea646584-1171-4312-b649-95334ee153cb",
+  "version": "1.7.0",
+  "submittedOn": "2026-11-22",
+  "recordedAt": "2026-11-22T14:40:17+08:00",
+  "status": "待审核",
+  "reviewSubmissionAccepted": true,
+  "confirmation": "已将您的扩展程序提交送审",
+  "statusReadback": "该草稿尚待审核。",
+  "autoPublishAfterReview": true,
+  "currentlyPublishedVersion": "1.5.1",
+  "dashboardUrl": "https://chrome.google.com/webstore/devconsole/ea646584-1171-4312-b649-95334ee153cb/obdaljfdjocbdmpofhncldmfppjeemda/edit/status",
+  "archive": "tab-assistant-1.7.0.zip",
+  "archiveBytes": 6823050,
+  "archiveSha256": "13d624e46150a3770f6cb575a0647ce81a46e3b427e4ffcaf874c850970ca6fe",
+  "tests": {
+    "passed": 334,
+    "failed": 0,
+    "typecheck": "passed",
+    "productionBuild": "passed",
+    "zipIntegrity": "passed"
+  },
+  "privacyPolicyUrl": "https://github.com/woolson/tab-assistant/blob/gh-pages/PRIVACY.md",
+  "privacyPolicyCommit": "19a8f1ed2a89f1c105f8d03d2689e74a718fbf9c",
+  "screenshot": "tab-assistant-1.7.0-submitted.png"
+}

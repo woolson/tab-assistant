@@ -1,49 +1,98 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { render } from 'react-dom';
 import {
-  QUICK_SEARCH_LOAD, QUICK_SEARCH_HISTORY, QUICK_SEARCH_OPEN, QUICK_SEARCH_CLOSE, QUICK_SEARCH_READY, QUICK_SEARCH_FOCUS, QUICK_SEARCH_FILTERS, prepareQuickSearch, searchQuickSearch, quickSearchKey, requestQuickSearch, quickSearchFallbackReason, quickSearchFaviconUrl, recoverQuickSearchHistoryTitles,
+  QUICK_SEARCH_LOAD, QUICK_SEARCH_HISTORY, QUICK_SEARCH_OPEN, QUICK_SEARCH_WEB_SEARCH, QUICK_SEARCH_CLOSE, QUICK_SEARCH_READY, QUICK_SEARCH_FOCUS, QUICK_SEARCH_FILTERS, quickSearchKey, quickSearchNumberModifier, requestQuickSearch, quickSearchFallbackReason, quickSearchFaviconUrl, recoverQuickSearchHistoryTitles,
+  QUICK_SEARCH_FALLBACK_ERROR, QUICK_SEARCH_FRAME_READY_TIMEOUT, quickSearchFallbackDetail,
   type QuickSearchFilter, type QuickSearchHistory, type QuickSearchItem, type QuickSearchSnapshot,
 } from '../../common/quickSearch';
 import { quickSearchAppearance, quickSearchGlassVariables, type QuickSearchAppearance } from '../../common/quickSearchAppearance';
 import { createSearchGlass, type SearchGlassController } from '../../common/glass';
 import { useFilterMotion } from './useFilterMotion';
+import { useVisibleNumberShortcuts } from './useVisibleNumberShortcuts';
+import { useSemanticSearch } from './useSemanticSearch';
+import { SearchResultsSkeleton, SearchSkeletonCount } from './SearchSkeleton';
+import Logo from '../../assets/img/icon.svg';
 import './style.less';
 
 const embedded = window.parent !== window;
-const session = new URLSearchParams(window.location.search).get('session');
-const fallback = embedded ? undefined : quickSearchFallbackReason(new URLSearchParams(window.location.search).get('fallback'));
+const searchParams = new URLSearchParams(window.location.search);
+const session = searchParams.get('session');
+const fallback = embedded ? undefined : quickSearchFallbackReason(searchParams.get('fallback'));
+const fallbackDetail = fallback ? quickSearchFallbackDetail(searchParams.get('fallbackDetail')) : undefined;
+const hasFallbackError = !!fallbackDetail && searchParams.has('fallbackId');
+const webSearchModifier = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl';
 
 const labels = {
   'zh-CN': {
     title: '快捷搜索', placeholder: '搜索标签页、收藏夹、历史记录…', all: '全部', tab: '标签页', bookmark: '收藏夹', history: '历史记录',
     loading: '正在读取搜索数据…', empty: '没有找到匹配结果', emptyHint: '试试标题中的关键词、域名或收藏夹名称',
+    semanticLoading: '正在准备本机语义模型，普通搜索可用。', semanticIndexing: '语义索引建立中', semanticSearching: '正在匹配语义…', semanticReady: '本机语义增强已开启', semanticError: '语义增强暂时不可用，已保留普通搜索结果。',
     close: '关闭搜索', openTab: '切换标签', openBookmark: '新标签页打开', navigate: '选择', exit: '关闭',
     local: '本机搜索', results: '个结果', currentTab: '正在浏览', current: '本窗口标签', other: '其他窗口标签', types: '类型', error: '无法读取搜索数据，请重新唤出后重试。',
     missing: '这个标签、收藏或历史记录已不可用，搜索结果已刷新。', openError: '无法打开此结果，请选择其他项目。',
+    webSearch: '网页搜索', webSearchHint: '使用浏览器默认搜索引擎搜索输入内容', searchError: '无法使用浏览器默认搜索引擎，请重新加载扩展后重试。',
     bookmarksError: '暂时无法读取收藏夹，请重新加载扩展并检查收藏夹权限。',
     historyError: '暂时无法读取历史记录，请重新加载扩展并检查历史记录权限。', historyLoading: '正在搜索历史记录…', lastVisited: '最近访问：', untitledPage: '未获取网页标题',
     fallback: {
       'restricted-page': '此页面不允许网页内悬浮搜索，已使用独立窗口。',
       'no-active-tab': '未能定位当前标签页，已使用独立窗口。回到网页后按快捷键重试。',
-      'permission-denied': '未获得此网页的访问权限，已使用独立窗口。请检查扩展对此网站的访问权限，重新加载扩展后重试。',
-      'injection-failed': '网页内搜索未能启动，已使用独立窗口。请重新加载扩展后重试。',
-      'frame-timeout': '网页内搜索界面未完成加载，已使用独立窗口。页面繁忙或加载被阻止，请重试。',
+      'permission-denied': '浏览器未允许扩展在此网页运行，已使用独立窗口。',
+      'injection-failed': '网页内搜索未能启动，已使用独立窗口。回到网页后可按快捷键重试。',
+      'frame-timeout': '网页内搜索界面未能打开，已使用独立窗口。',
+    },
+    fallbackDetailLabel: '失败原因',
+    fallbackDetail: {
+      'active-tab-missing': '浏览器没有返回可用的活动标签页。',
+      'page-url-missing': '浏览器没有返回当前网页的地址。',
+      'unsupported-page': '当前页面类型不允许扩展运行网页内搜索。',
+      'site-access-blocked': '浏览器阻止扩展在此站点运行。回到原网页，点击地址栏右侧的扩展程序图标，查看该站点的扩展访问设置。',
+      'site-policy-blocked': '浏览器的管理策略禁止扩展在此站点运行。',
+      'session-setup': '初始化快捷搜索会话时失败。',
+      'script-injection': '网页内搜索的启动脚本执行失败。',
+      'mount-result-missing': '浏览器没有返回搜索浮层的初始化结果。',
+      'document-root-missing': '网页文档尚未准备好。',
+      'modal-unsupported': '当前页面无法创建搜索浮层所需的对话框。',
+      'overlay-mount': '启动脚本在网页内创建搜索浮层时出错。',
+      'frame-ready-timeout': `${QUICK_SEARCH_FRAME_READY_TIMEOUT / 1000} 秒内未收到搜索界面的就绪消息。`,
+      'overlay-detached': '搜索浮层在显示前已关闭或被移除。',
+      'overlay-reveal': '搜索界面就绪后，显示浮层时失败。',
+      'reveal-result-missing': '浏览器没有返回显示搜索浮层的结果。',
     },
   },
   'en-US': {
     title: 'Quick search', placeholder: 'Search tabs, bookmarks and history…', all: 'All', tab: 'Tabs', bookmark: 'Bookmarks', history: 'History',
     loading: 'Loading search data…', empty: 'No matching results', emptyHint: 'Try a title keyword, domain or bookmark folder',
+    semanticLoading: 'Preparing the on-device model. Ordinary search is available.', semanticIndexing: 'Building semantic index', semanticSearching: 'Matching meaning…', semanticReady: 'On-device semantic search is enabled', semanticError: 'Semantic search is unavailable. Ordinary results remain available.',
     close: 'Close search', openTab: 'Switch to tab', openBookmark: 'Open in new tab', navigate: 'Select', exit: 'Close',
     local: 'Local search', results: 'results', currentTab: 'Currently viewing', current: 'Tab in this window', other: 'Tab in another window', types: 'Type', error: 'Could not load search data. Close and open search again.',
     missing: 'This tab, bookmark or history entry is no longer available. Results have been refreshed.', openError: 'Could not open this result. Choose another item.',
+    webSearch: 'Web search', webSearchHint: 'Search your input with the browser’s default search engine', searchError: 'Could not use the browser’s default search engine. Reload the extension and try again.',
     bookmarksError: 'Bookmarks are unavailable. Reload the extension and check its bookmarks permission.',
     historyError: 'History is unavailable. Reload the extension and check its history permission.', historyLoading: 'Searching history…', lastVisited: 'Last visited:', untitledPage: 'Page title unavailable',
     fallback: {
       'restricted-page': 'This page does not allow an overlay. Search is using a separate window.',
       'no-active-tab': 'Could not locate the active tab. Return to the web page and try the shortcut again.',
-      'permission-denied': 'Access to this page was denied. Check the extension’s site access, reload it and try again.',
-      'injection-failed': 'Could not start search on the page. Reload the extension and try again.',
-      'frame-timeout': 'The overlay did not finish loading. The page may be busy or may block it. Try again.',
+      'permission-denied': 'The browser did not allow the extension to run on this page. Search is using a separate window.',
+      'injection-failed': 'Could not start search on this page. Search is using a separate window. Return to the page and try the shortcut again.',
+      'frame-timeout': 'The in-page search overlay could not open. Search is using a separate window.',
+    },
+    fallbackDetailLabel: 'Failure reason',
+    fallbackDetail: {
+      'active-tab-missing': 'The browser did not report an active tab.',
+      'page-url-missing': 'The browser did not report the page address.',
+      'unsupported-page': 'This type of page does not allow in-page search.',
+      'site-access-blocked': 'The browser blocked extensions on this site. On the original page, open the toolbar’s Extensions menu to check site access.',
+      'site-policy-blocked': 'A browser management policy prevents extensions from running on this site.',
+      'session-setup': 'The quick search session could not be initialized.',
+      'script-injection': 'The in-page search script failed to run.',
+      'mount-result-missing': 'The browser did not report the result of creating the overlay.',
+      'document-root-missing': 'The page document was not ready.',
+      'modal-unsupported': 'The page could not create the dialog required for in-page search.',
+      'overlay-mount': 'The in-page script encountered an error while creating the search overlay.',
+      'frame-ready-timeout': `The search interface did not report that it was ready within ${QUICK_SEARCH_FRAME_READY_TIMEOUT / 1000} seconds.`,
+      'overlay-detached': 'The search overlay was closed or removed before it could be shown.',
+      'overlay-reveal': 'The search interface was ready, but the overlay could not be shown.',
+      'reveal-result-missing': 'The browser did not report the result of showing the overlay.',
     },
   },
 };
@@ -88,8 +137,10 @@ const QuickSearch = () => {
   const [filter, setFilter] = useState<QuickSearchFilter>('all');
   const [selectedKey, setSelectedKey] = useState<string>();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<'load' | 'missing' | 'open'>();
+  const [error, setError] = useState<'load' | 'missing' | 'open' | 'search'>();
+  const [fallbackError, setFallbackError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [numberShortcuts, setNumberShortcuts] = useState(false);
   const [appearance, setAppearance] = useState<QuickSearchAppearance>();
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   const input = useRef<HTMLInputElement>(null);
@@ -101,6 +152,7 @@ const QuickSearch = () => {
   const selectionBounds = useRef<{ top: number; height: number }>();
   const selectionContext = useRef<{ query: string; filter: QuickSearchFilter }>();
   const mousePosition = useRef<{ x: number; y: number }>();
+  const lockSearchOrder = useRef<() => void>(() => {});
   const composing = useRef(false);
   const acting = useRef(false);
   const closing = useRef(false);
@@ -122,12 +174,15 @@ const QuickSearch = () => {
     const titledHistory = recoverQuickSearchHistoryTitles(Array.from(history.values()), [...(snapshot?.items || []), ...(recentHistory?.items || [])]);
     return [...(snapshot?.items || []), ...titledHistory];
   }, [snapshot?.items, recentHistory, matchedHistory, historyQuery]);
-  const index = useMemo(() => prepareQuickSearch(items), [items]);
-  const results = useMemo(() => searchQuickSearch(index, query, filter), [index, query, filter]);
+  const semantic = useSemanticSearch(items, query, filter);
+  const results = semantic.results;
+  const semanticStatusText = semantic.status.phase === 'error' ? t.semanticError : semantic.status.phase === 'loading' ? t.semanticLoading : semantic.searching ? t.semanticSearching : semantic.status.phase === 'indexing' ? `${t.semanticIndexing} · ${semantic.status.indexed}/${semantic.status.total}` : t.semanticReady;
+  useLayoutEffect(() => { lockSearchOrder.current = semantic.lock; }, [semantic.lock]);
   const active = Math.max(0, selectedKey ? results.findIndex(item => item.key === selectedKey) : 0);
   const counts = useMemo(() => items.reduce((total, item) => { total[item.kind]++; return total; }, { tab: 0, bookmark: 0, history: 0 }), [items]);
-  const historyBusy = !recentHistory || historySearching;
-  const listLoading = loading || includeHistory && historyBusy && !results.length;
+  const historyBusy = !recentHistory || historySearching || !!historyQuery && matchedHistory?.query !== historyQuery;
+  const listLoading = loading || (includeHistory && historyBusy || semantic.searching) && !results.length;
+  const historyLoadingMore = includeHistory && historyBusy && !listLoading;
   const historyUnavailable = recentHistory?.available === false || !!historyQuery && matchedHistory?.query === historyQuery && !matchedHistory.data.available;
   const searchAppearance = appearance || snapshot?.appearance;
   const theme = searchAppearance?.theme || 'system';
@@ -180,6 +235,11 @@ const QuickSearch = () => {
 
   useEffect(() => {
     mounted.current = true;
+    if (hasFallbackError) {
+      void requestQuickSearch(QUICK_SEARCH_FALLBACK_ERROR).then(response => {
+        if (mounted.current && response.ok) setFallbackError(response.fallbackError);
+      }).catch(() => {});
+    }
     // Theme preparation is independent of collecting search data.
     void chrome.storage.sync.get('TA_SETTING').then(({ TA_SETTING }) => {
       if (mounted.current) setAppearance(quickSearchAppearance(TA_SETTING));
@@ -219,6 +279,26 @@ const QuickSearch = () => {
       chrome.storage.onChanged.removeListener(appearanceChanged);
     };
   }, [close, load]);
+
+  useEffect(() => {
+    const update = (event: KeyboardEvent) => {
+      const numbered = !composing.current && !event.isComposing && quickSearchNumberModifier(event);
+      if (numbered) lockSearchOrder.current();
+      setNumberShortcuts(numbered);
+    };
+    const reset = () => setNumberShortcuts(false);
+    const visibility = () => { if (document.hidden) reset(); };
+    window.addEventListener('keydown', update, true);
+    window.addEventListener('keyup', update, true);
+    window.addEventListener('blur', reset);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      window.removeEventListener('keydown', update, true);
+      window.removeEventListener('keyup', update, true);
+      window.removeEventListener('blur', reset);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  }, []);
 
   useLayoutEffect(() => {
     const viewport = resultsViewport.current, list = resultsList.current, highlight = selection.current;
@@ -269,6 +349,7 @@ const QuickSearch = () => {
     return () => observer.disconnect();
   }, [active, results, listLoading, query, filter]);
   const filterMotion = useFilterMotion(filter, resultsViewport);
+  const visibleNumbers = useVisibleNumberShortcuts(resultsViewport, resultsList, results, listLoading, active);
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const changed = () => setSystemDark(media.matches);
@@ -319,6 +400,20 @@ const QuickSearch = () => {
     finally { if (!closing.current) { acting.current = false; if (mounted.current) { setBusy(false); input.current?.focus(); } } }
   };
 
+  const searchWeb = async () => {
+    const text = query.trim();
+    if (!text || acting.current) return;
+    acting.current = true;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const response = await requestQuickSearch(QUICK_SEARCH_WEB_SEARCH, { query: text });
+      if (!response.ok) throw new Error('search');
+      close();
+    } catch { if (mounted.current) setError('search'); }
+    finally { if (!closing.current) { acting.current = false; if (mounted.current) { setBusy(false); input.current?.focus({ preventScroll: true }); } } }
+  };
+
   const changeFilter = (kind: QuickSearchFilter, direction?: 1 | -1) => {
     if (kind !== filter) {
       filterMotion.prepareSlide(direction || (QUICK_SEARCH_FILTERS.indexOf(kind) > QUICK_SEARCH_FILTERS.indexOf(filter) ? 1 : -1));
@@ -330,69 +425,111 @@ const QuickSearch = () => {
   };
 
   const keyDown = (event: React.KeyboardEvent) => {
+    if (event.defaultPrevented) return;
     if ((event.key === 'ArrowLeft' || event.key === 'ArrowRight') && (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)) return;
-    const action = quickSearchKey(event.key, composing.current || event.nativeEvent.isComposing || event.keyCode === 229, active, results.length, filter);
+    const numberIndices = quickSearchNumberModifier(event) && /^[1-9]$/.test(event.key) ? visibleNumbers.refresh() : visibleNumbers.indices;
+    const action = quickSearchKey(event.key, composing.current || event.nativeEvent.isComposing || event.keyCode === 229, active, listLoading ? 0 : results.length, filter, event, numberIndices);
     if (action.close) { event.preventDefault(); close(); }
     else if (action.filter) { event.preventDefault(); changeFilter(action.filter, event.key === 'ArrowRight' ? 1 : -1); }
-    else if (action.select !== undefined) { event.preventDefault(); setSelectedKey(results[action.select]?.key); }
+    else if (action.select !== undefined) { event.preventDefault(); semantic.lock(); setSelectedKey(results[action.select]?.key); }
+    else if (action.openIndex !== undefined) {
+      event.preventDefault();
+      if (!event.repeat && !busy) {
+        const item = results[action.openIndex];
+        if (item) { semantic.lock(); setSelectedKey(item.key); void open(item); }
+      }
+    }
+    else if (action.consume) event.preventDefault();
+    else if (action.search) { event.preventDefault(); if (!event.repeat && !busy) void searchWeb(); }
     else if (action.open && !busy) { event.preventDefault(); void open(results[active]); }
   };
 
   return <>
     {!embedded && <div ref={windowSurface} className="quick-search-window-surface" aria-hidden="true" />}
-    <main className="quick-search" onKeyDown={event => { if (['Escape', 'ArrowLeft', 'ArrowRight'].includes(event.key) && event.target !== input.current) keyDown(event); }}>
+    <main className="quick-search" onKeyDownCapture={event => {
+      if (quickSearchNumberModifier(event) && /^[1-9]$/.test(event.key)) keyDown(event);
+    }} onKeyDown={event => { if (event.target !== input.current && (['Escape', 'ArrowLeft', 'ArrowRight'].includes(event.key) || event.key === 'Enter' && (event.metaKey || event.ctrlKey))) keyDown(event); }}>
     <div className="quick-search-input-row">
       <span className="quick-search-lens"><Icon kind="search" /></span>
       <input ref={input} value={query} placeholder={t.placeholder} autoComplete="off" spellCheck={false} maxLength={160}
         role="combobox" aria-label={t.title} aria-expanded="true" aria-autocomplete="list" aria-controls="quick-search-results"
-        aria-activedescendant={results.length ? `quick-result-${active}` : undefined}
+        aria-activedescendant={!listLoading && results.length ? `quick-result-${active}` : undefined}
         onChange={event => { setQuery(event.target.value); setSelectedKey(undefined); setError(undefined); }} onKeyDown={keyDown}
-        onCompositionStart={() => { composing.current = true; }} onCompositionEnd={() => { composing.current = false; }} />
+        onCompositionStart={() => { composing.current = true; setNumberShortcuts(false); }} onCompositionEnd={() => { composing.current = false; }} />
       <button className="quick-search-escape" onClick={close} aria-label={t.close}>esc</button>
     </div>
     <div className="quick-search-toolbar">
       <div ref={filterMotion.filters} className="quick-search-filters" aria-label={t.title}>
         <div ref={filterMotion.highlight} className="quick-search-filter-selection" hidden aria-hidden="true" />
         {QUICK_SEARCH_FILTERS.map(kind => <button key={kind} className={filter === kind ? 'is-active' : ''}
-          aria-pressed={filter === kind} onClick={() => changeFilter(kind)}>{t[kind]}<span>{kind === 'all' ? items.length : counts[kind]}</span></button>)}
+          aria-pressed={filter === kind} onClick={() => changeFilter(kind)}>{t[kind]}
+          {loading || !recentHistory && (kind === 'all' || kind === 'history') ? <SearchSkeletonCount /> : <span>{kind === 'all' ? items.length : counts[kind]}</span>}
+        </button>)}
       </div>
-      <span className="quick-search-count" aria-live="polite">{results.length} {t.results}</span>
+      <span className="quick-search-count" aria-live="polite">{listLoading ? <SearchSkeletonCount wide /> : <>{results.length} {t.results}</>}</span>
     </div>
-    {error && <p className="quick-search-notice is-error" role="alert">{error === 'load' ? t.error : error === 'missing' ? t.missing : t.openError}</p>}
-    {fallback && <p className="quick-search-notice" role="status">{t.fallback[fallback]}</p>}
+    {error && <p className="quick-search-notice is-error" role="alert">{error === 'load' ? t.error : error === 'missing' ? t.missing : error === 'search' ? t.searchError : t.openError}</p>}
+    {fallback && <p className="quick-search-notice" role="status">
+      {t.fallback[fallback]}
+      {fallbackDetail && <span className="quick-search-fallback-detail">
+        <strong>{t.fallbackDetailLabel}</strong>{' '}{t.fallbackDetail[fallbackDetail]}{fallbackError && ` ${fallbackError}`}
+      </span>}
+    </p>}
     {snapshot && !snapshot.bookmarksAvailable && <p className="quick-search-notice" role="status">{t.bookmarksError}</p>}
     {includeHistory && historyUnavailable && <p className="quick-search-notice" role="status">{t.historyError}</p>}
-    {includeHistory && historyBusy && !listLoading && <p className="quick-search-notice" role="status">{t.historyLoading}</p>}
+    {(listLoading || historyLoadingMore) && <span className="quick-search-sr-only" role="status">{loading ? t.loading : semantic.searching ? t.semanticSearching : t.historyLoading}</span>}
     <div ref={filterMotion.stage} className="quick-search-results-stage">
     <div ref={resultsViewport} className="quick-search-results" id="quick-search-results" role="listbox" aria-label={t.title} aria-busy={listLoading || busy || includeHistory && historyBusy}
-      onMouseLeave={() => { mousePosition.current = undefined; }}>
+      onScroll={() => semantic.lock()} onMouseLeave={() => { mousePosition.current = undefined; }}>
       <div ref={resultsList} className="quick-search-results-list" hidden={listLoading || !results.length} role="presentation">
         <div ref={selection} className="quick-search-selection" hidden aria-hidden="true" />
-        {!listLoading && results.map((item, i) => <button id={`quick-result-${i}`} key={item.key} role="option" aria-selected={active === i} tabIndex={-1}
+        {!listLoading && results.map((item, i) => {
+          const shortcut = visibleNumbers.indices.indexOf(i) + 1;
+          const pageLabel = semantic.pageLabel(item);
+          return <button id={`quick-result-${i}`} key={item.key} role="option" aria-selected={active === i} tabIndex={-1}
+            aria-keyshortcuts={shortcut ? `Meta+${shortcut}` : undefined}
             className={`quick-search-result${active === i ? ' is-selected' : ''}${busy && active === i ? ' is-busy' : ''}`}
             onMouseDown={event => event.preventDefault()} onMouseMove={event => {
               const previous = mousePosition.current;
               if (previous?.x === event.clientX && previous.y === event.clientY) return;
               mousePosition.current = { x: event.clientX, y: event.clientY };
-              if (!busy) setSelectedKey(item.key);
+              if (!busy) { semantic.lock(); setSelectedKey(item.key); }
             }} onClick={() => void open(item)}>
-            <span className={`quick-search-result-icon is-${item.kind}`}><ResultIcon key={item.url} item={item} /></span>
+            <span className={`quick-search-result-icon is-${item.kind}${numberShortcuts && shortcut ? ' is-numbered' : ''}`} aria-hidden="true">
+              <ResultIcon key={item.url} item={item} />
+              <span className="quick-search-result-number">{shortcut || ''}</span>
+            </span>
             <span className="quick-search-result-main">
-              <strong title={item.title || item.url}>{item.title || (item.kind === 'history' ? t.untitledPage : item.url)}</strong>
+              <span className="quick-search-result-heading">
+                <strong title={item.title || item.url}>{item.title || (item.kind === 'history' ? t.untitledPage : item.url)}</strong>
+                {pageLabel && <span className="quick-search-result-summary" title={pageLabel}>{pageLabel}</span>}
+              </span>
               <span className="quick-search-result-url" title={item.url}>{item.url}</span>
               {(item.kind === 'bookmark' ? item.folder : item.group) && <span className="quick-search-result-context">{item.kind === 'bookmark' ? item.folder : item.group}</span>}
               {item.kind === 'history' && <HistoryVisitTime timestamp={item.lastAccessed} label={t.lastVisited} formatter={visitTimeFormatter} />}
             </span>
             <span className="quick-search-result-type">{item.kind === 'tab' ? item.currentWindow ? item.active ? t.currentTab : t.current : t.other : t[item.kind]}</span>
             <span className="quick-search-enter" aria-hidden="true">↵</span>
-          </button>)}
+          </button>;
+        })}
       </div>
-      {listLoading ? <div className="quick-search-empty"><span className="quick-search-spinner" /><p>{t.loading}</p></div>
+      {listLoading ? <SearchResultsSkeleton />
         : !results.length ? <div className="quick-search-empty"><Icon kind="search" /><h2>{t.empty}</h2><p>{t.emptyHint}</p></div> : null}
+      {historyLoadingMore && <SearchResultsSkeleton rows={2} />}
     </div>
     </div>
-    <footer className="quick-search-footer"><span className="quick-search-brand"><span />TabAssistant <small>{t.local}</small></span>
-      <span className="quick-search-key-hints"><kbd>←</kbd><kbd>→</kbd><span>{t.types}</span><kbd>↑</kbd><kbd>↓</kbd><span>{t.navigate}</span><kbd>↵</kbd><span>{results[active] && results[active].kind !== 'tab' ? t.openBookmark : t.openTab}</span></span>
+    <footer className="quick-search-footer">
+      <span className="quick-search-brand">
+        <img src={Logo} className="quick-search-brand-logo" alt="" width={16} height={16} draggable={false} />
+        <span className="quick-search-brand-name">TabAssistant</span><small>{t.local}</small>
+        {semantic.status.enabled && <span className="quick-search-semantic-status" role="status" aria-label={semanticStatusText} title={semanticStatusText}>· {semanticStatusText}</span>}
+      </span>
+      <span className="quick-search-key-hints">
+        <span className="quick-search-key-hint"><kbd>←</kbd><kbd>→</kbd><span>{t.types}</span></span>
+        <span className="quick-search-key-hint"><kbd>↑</kbd><kbd>↓</kbd><span>{t.navigate}</span></span>
+        <span className="quick-search-key-hint"><kbd>↵</kbd><span>{results[active] && results[active].kind !== 'tab' ? t.openBookmark : t.openTab}</span></span>
+        <span className="quick-search-key-hint" title={t.webSearchHint}><kbd>{webSearchModifier}</kbd><kbd>↵</kbd><span>{t.webSearch}</span></span>
+      </span>
     </footer>
     </main>
   </>;

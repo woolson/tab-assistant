@@ -1,14 +1,19 @@
-import { Button, ConfigProvider, Modal, Spin, theme } from 'antd';
-import { InsertRowRightOutlined, SettingOutlined } from '@ant-design/icons';
+import { ConfigProvider, message, Spin, theme } from 'antd';
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { render } from 'react-dom';
 import Header, { PopupPageKey } from './Header';
-import type { SettingsTab } from './Setting/SettingsTabs';
+import { settingsGuideTab, type SettingsGuideSection, type SettingsTab } from './Setting/SettingsTabs';
 import './index.less';
 import '../../common/styles/font.less';
+import '../../common/styles/tooltip.less';
 import { StorageKeyEnum } from '@/common/const';
+import { FEATURE_FLAGS } from '@/common/features';
 import { antdLocales, getBrowserLanguage, I18nProvider, Language, useI18n } from '@/common/i18n';
+import { quickSearchAppearance, quickSearchGlassVariables } from '@/common/quickSearchAppearance';
 import type { ThemeMode } from '@/pages/Background/types';
+import { CURRENT_RELEASE } from '@/common/releaseNotes';
+import { acknowledgeUpdateNotice, hasUnreadUpdate, UPDATE_NOTICE_KEY } from '@/common/updateNotice';
+import WhatsNew from './WhatsNew';
 
 export type ExtensionSurface = 'popup' | 'sidepanel';
 
@@ -26,7 +31,8 @@ const previewLanguageOverride = previewLanguage === 'zh-CN' || previewLanguage =
   ? previewLanguage
   : undefined;
 const previewPage = new URLSearchParams(window.location.search).get('page');
-const previewSidePanelGuide = new URLSearchParams(window.location.search).get('guide') === 'sidepanel';
+const settingsImportPage = new URLSearchParams(window.location.search).get('transfer') === 'import';
+const previewUpdateNotice = new URLSearchParams(window.location.search).get('guide') === 'update';
 const previewPageOverride: PopupPageKey | undefined = (
   previewPage === 'tabOverview'
   || previewPage === 'rules'
@@ -76,6 +82,14 @@ const App: React.FC<{ surface: ExtensionSurface }> = ({ surface }) => {
   }, [language]);
 
   useEffect(() => {
+    const resolvedTheme = isDarkMode ? 'dark' : 'light';
+    const glass = quickSearchGlassVariables(quickSearchAppearance({ quickSearchMaterial: 'frosted', theme: resolvedTheme }));
+    document.documentElement.dataset.theme = resolvedTheme;
+    document.documentElement.style.setProperty('--ta-tooltip-opacity', glass['--qs-glass-opacity']);
+    document.documentElement.style.setProperty('--ta-tooltip-blur', glass['--qs-glass-blur']);
+  }, [isDarkMode]);
+
+  useEffect(() => {
     if (typeof chrome === 'undefined' || !chrome.storage?.onChanged) return;
 
     const handleStorageChange = (
@@ -121,15 +135,16 @@ const PopupApp: React.FC<{
   setThemeMode: (themeMode: ThemeMode) => void;
 }> = ({ surface, isDarkMode, themeMode, setThemeMode }) => {
   const { language, t } = useI18n();
-  const [activeKey, setActiveKey] = useState<PopupPageKey>(previewPageOverride || 'tabOverview');
+  const [activeKey, setActiveKey] = useState<PopupPageKey>(settingsImportPage ? 'setting' : previewPageOverride || 'tabOverview');
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('appearance');
-  const [showSidePanelGuide, setShowSidePanelGuide] = useState(previewSidePanelGuide);
-  const [highlightToolbarEntry, setHighlightToolbarEntry] = useState(false);
+  const [showWhatsNew, setShowWhatsNew] = useState(previewUpdateNotice);
+  const [savingUpdateNotice, setSavingUpdateNotice] = useState(false);
+  const [highlightSetting, setHighlightSetting] = useState<SettingsGuideSection>();
   const [decisionLogEnabled, setDecisionLogEnabled] = useState<boolean>();
-  const visibleKey = activeKey === 'logs' && decisionLogEnabled !== true ? 'tabOverview' : activeKey;
+  const visibleKey = activeKey === 'logs' && (!FEATURE_FLAGS.aiGrouping || decisionLogEnabled !== true) ? 'tabOverview' : activeKey;
 
   useEffect(() => {
-    if (typeof chrome === 'undefined' || !chrome.storage?.sync) {
+    if (!FEATURE_FLAGS.aiGrouping || typeof chrome === 'undefined' || !chrome.storage?.sync) {
       setDecisionLogEnabled(false);
       return;
     }
@@ -162,35 +177,68 @@ const PopupApp: React.FC<{
   };
 
   useEffect(() => {
-    if (previewSidePanelGuide) return;
-    if (new URLSearchParams(window.location.search).get('transfer') === 'import') return;
-    if (surface !== 'popup' || typeof chrome === 'undefined' || !chrome.storage?.local) return;
+    if (previewUpdateNotice) return;
+    if (settingsImportPage) return;
+    if (typeof chrome === 'undefined' || !chrome.storage?.local) return;
 
-    chrome.storage.local.get(StorageKeyEnum.SIDE_PANEL_GUIDE_PENDING)
+    let cancelled = false;
+    let changed = false;
+    const onChanged = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
+      if (area !== 'local' || !changes[UPDATE_NOTICE_KEY]) return;
+      changed = true;
+      const unread = hasUnreadUpdate(changes[UPDATE_NOTICE_KEY].newValue, CURRENT_RELEASE.version);
+      setShowWhatsNew(unread);
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+
+    chrome.storage.local.get(UPDATE_NOTICE_KEY)
       .then(storage => {
-        if (storage[StorageKeyEnum.SIDE_PANEL_GUIDE_PENDING] !== true) return;
-
-        setShowSidePanelGuide(true);
-        return chrome.storage.local.set({ [StorageKeyEnum.SIDE_PANEL_GUIDE_PENDING]: false });
+        if (cancelled || changed) return;
+        setShowWhatsNew(hasUnreadUpdate(storage[UPDATE_NOTICE_KEY], CURRENT_RELEASE.version));
       })
-      .catch(error => console.error('Failed to load side panel guide state', error));
+      .catch(error => console.error('Failed to load update introduction state', error));
+    return () => {
+      cancelled = true;
+      chrome.storage.onChanged.removeListener(onChanged);
+    };
   }, [surface]);
 
-  const goToToolbarEntrySetting = () => {
-    setShowSidePanelGuide(false);
-    setSettingsTab('appearance');
-    setHighlightToolbarEntry(true);
+  const closeWhatsNew = async (): Promise<boolean> => {
+    if (savingUpdateNotice) return false;
+    setSavingUpdateNotice(true);
+    try {
+      if (!previewUpdateNotice && typeof chrome !== 'undefined' && chrome.storage?.local) {
+        await acknowledgeUpdateNotice(CURRENT_RELEASE.version);
+      }
+      setShowWhatsNew(false);
+      return true;
+    } catch {
+      message.error(t('updateNoticeDismissError'));
+      return false;
+    } finally {
+      setSavingUpdateNotice(false);
+    }
+  };
+
+  const goToSettingsSection = async (section: SettingsGuideSection) => {
+    if (!await closeWhatsNew()) return;
+    setSettingsTab(settingsGuideTab(section));
+    setHighlightSetting(section);
     setActiveKey('setting');
   };
 
   const changePage = (page: PopupPageKey) => {
     setActiveKey(page);
-    if (page !== 'setting') setHighlightToolbarEntry(false);
+    if (page !== 'setting') setHighlightSetting(undefined);
   };
 
   const changeSettingsTab = (tab: SettingsTab) => {
     setSettingsTab(tab);
-    setHighlightToolbarEntry(false);
+    setHighlightSetting(undefined);
+  };
+
+  const goToGrouping = async () => {
+    if (await closeWhatsNew()) changePage('rules');
   };
 
   return (
@@ -202,69 +250,112 @@ const PopupApp: React.FC<{
           token: {
             colorPrimary: '#2167f3',
             colorInfo: '#2167f3',
+            lineWidth: 0.5,
             borderRadius: 10,
             controlHeight: 38,
             fontSize: 14,
           },
+          components: {
+            Button: {
+              borderRadius: 20,
+              borderRadiusSM: 12,
+              borderRadiusLG: 24,
+              ...(isDarkMode ? {
+                defaultBg: '#162235',
+                defaultColor: '#d8e2f0',
+                defaultBorderColor: '#34445a',
+                defaultHoverBg: '#1c2b41',
+                defaultHoverColor: '#fff',
+                defaultHoverBorderColor: '#4c6486',
+                defaultActiveBg: '#203650',
+                defaultActiveColor: '#fff',
+                defaultActiveBorderColor: '#7eb0ff',
+                colorBgContainerDisabled: '#172131',
+                colorTextDisabled: '#6f7d92',
+                borderColorDisabled: '#2a384c',
+                defaultShadow: 'none',
+              } : {}),
+            },
+            Checkbox: { borderRadiusSM: 12 },
+            InputNumber: isDarkMode ? {
+              colorBgContainer: '#151f2d',
+              colorBorder: '#30415a',
+              colorText: '#dbe5f4',
+              colorTextPlaceholder: '#6f7d92',
+              addonBg: '#1c2b41',
+              hoverBg: '#162235',
+              hoverBorderColor: '#4c6486',
+              activeBg: '#162235',
+              activeBorderColor: '#7eb0ff',
+              activeShadow: '0 0 0 2px rgba(126, 176, 255, 0.12)',
+              handleBg: '#1c2b41',
+              handleActiveBg: '#253c5d',
+              handleBorderColor: '#30415a',
+              handleHoverColor: '#8db8ff',
+              colorBgContainerDisabled: '#172131',
+              colorTextDisabled: '#6f7d92',
+            } : {},
+            Radio: { borderRadius: 20 },
+            Segmented: {
+              itemHoverBg: isDarkMode ? 'rgba(255, 255, 255, 0.07)' : 'rgba(0, 0, 0, 0.035)',
+              itemActiveBg: isDarkMode ? 'rgba(255, 255, 255, 0.10)' : 'rgba(0, 0, 0, 0.06)',
+            },
+            Switch: {
+              colorTextQuaternary: isDarkMode ? 'rgba(255, 255, 255, 0.18)' : 'rgba(0, 0, 0, 0.18)',
+              colorTextTertiary: isDarkMode ? 'rgba(255, 255, 255, 0.24)' : 'rgba(0, 0, 0, 0.24)',
+            },
+            Tooltip: {
+              colorBgSpotlight: 'var(--ta-tooltip-background)',
+              colorTextLightSolid: 'var(--ta-tooltip-text)',
+              boxShadowSecondary: 'var(--ta-tooltip-shadow)',
+            },
+          },
         }}
       >
-        <Header
-          activeKey={visibleKey}
-          onChange={changePage}
-          surface={surface}
-          showDecisionLog={decisionLogEnabled === true}
+        <div className="popup-frame">
+          <Header
+            activeKey={visibleKey}
+            onChange={changePage}
+            surface={surface}
+            showDecisionLog={FEATURE_FLAGS.aiGrouping && decisionLogEnabled === true}
+          />
+
+          <main className="popup-content">
+            {visibleKey === 'tabOverview' && (
+              <LazyTabPane><TabOverview surface={surface} /></LazyTabPane>
+            )}
+            {visibleKey === 'rules' && <LazyTabPane><Rules isDarkMode={isDarkMode} /></LazyTabPane>}
+            {visibleKey === 'setting' && (
+              <LazyTabPane>
+                <Setting
+                  surface={surface}
+                  activeTab={settingsTab}
+                  onTabChange={changeSettingsTab}
+                  themeMode={themeMode}
+                  onThemeModeChange={setThemeMode}
+                  highlightSection={highlightSetting}
+                  decisionLogEnabled={decisionLogEnabled}
+                  onDecisionLogEnabledChange={changeDecisionLogging}
+                />
+              </LazyTabPane>
+            )}
+            {visibleKey === 'logs' && <LazyTabPane><DecisionLog /></LazyTabPane>}
+            {visibleKey === 'about' && (
+              <LazyTabPane><About isDarkMode={isDarkMode} onShowWhatsNew={() => setShowWhatsNew(true)} /></LazyTabPane>
+            )}
+          </main>
+        </div>
+
+        <WhatsNew
+          open={showWhatsNew}
+          isDarkMode={isDarkMode}
+          saving={savingUpdateNotice}
+          onClose={() => { void closeWhatsNew(); }}
+          onSearchSettings={() => { void goToSettingsSection('search'); }}
+          onPageIndexSettings={() => { void goToSettingsSection('pageIndex'); }}
+          onGrouping={() => { void goToGrouping(); }}
+          onGeneralSettings={() => { void goToSettingsSection('appearance'); }}
         />
-
-        <main className="popup-content">
-          {visibleKey === 'tabOverview' && (
-            <LazyTabPane><TabOverview surface={surface} /></LazyTabPane>
-          )}
-          {visibleKey === 'rules' && <LazyTabPane><Rules /></LazyTabPane>}
-          {visibleKey === 'setting' && (
-            <LazyTabPane>
-              <Setting
-                activeTab={settingsTab}
-                onTabChange={changeSettingsTab}
-                themeMode={themeMode}
-                onThemeModeChange={setThemeMode}
-                highlightToolbarEntry={highlightToolbarEntry}
-                decisionLogEnabled={decisionLogEnabled}
-                onDecisionLogEnabledChange={changeDecisionLogging}
-              />
-            </LazyTabPane>
-          )}
-          {visibleKey === 'logs' && <LazyTabPane><DecisionLog /></LazyTabPane>}
-          {visibleKey === 'about' && (
-            <LazyTabPane>
-              <About onThemeModeChange={setThemeMode} surface={surface} />
-            </LazyTabPane>
-          )}
-        </main>
-
-        <Modal
-          className="sidepanel-guide-modal"
-          rootClassName={`sidepanel-guide-root${isDarkMode ? ' is-dark' : ''}`}
-          open={showSidePanelGuide}
-          centered
-          width={430}
-          title={null}
-          footer={null}
-          closable={false}
-          maskClosable={false}
-          onCancel={() => setShowSidePanelGuide(false)}
-        >
-          <div className="sidepanel-guide-icon"><InsertRowRightOutlined /></div>
-          <h2>{t('sidePanelGuideTitle')}</h2>
-          <p>{t('sidePanelGuideDescription')}</p>
-          <div className="sidepanel-guide-location">
-            <SettingOutlined />
-            <span>{t('sidePanelGuideLocation')}</span>
-          </div>
-          <div className="sidepanel-guide-actions">
-            <Button onClick={() => setShowSidePanelGuide(false)}>{t('sidePanelGuideLater')}</Button>
-            <Button type="primary" onClick={goToToolbarEntrySetting}>{t('sidePanelGuideGoSettings')}</Button>
-          </div>
-        </Modal>
       </ConfigProvider>
     </div>
   )

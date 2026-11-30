@@ -1,6 +1,6 @@
 {
   "name": "tab-assistant",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "description": "按规则自动化标签分组工具",
   "license": "MIT",
   "repository": {
@@ -21,6 +21,7 @@
     "@dnd-kit/sortable": "^8.0.0",
     "@dnd-kit/utilities": "^3.2.2",
     "@hot-loader/react-dom": "^17.0.2",
+    "@huggingface/transformers": "3.8.1",
     "ahooks": "^3.8.1",
     "antd": "^5.22.1",
     "array-move": "^4.0.0",

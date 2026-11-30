@@ -1,4 +1,6 @@
 import { DEFAULT_AUTO_CLOSE_MINUTES, StorageKeyEnum } from "../../common/const"
+import { AUTO_CLOSE_LOCKS_KEY, AutoCloseLocks, getAutoCloseLocks, setAutoCloseLock, withAutoCloseLocks } from "../../common/autoCloseLocks"
+import { getLastActiveMap, setLastActiveMap, type LastActiveMap } from "../../common/tabActivity"
 import { Logger } from "./helpers"
 import { TabAssistantConfig } from "./types"
 
@@ -9,14 +11,8 @@ const CHECK_PERIOD_MINUTES = 1
 /** 仅自动关闭普通网页，浏览器内置页面（新标签页、设置页等）和扩展页面永不关闭 */
 const CLOSABLE_URL_PATTERN = /^(https?|file):/i
 
-/** tabId -> 最近一次被访问的时间戳（毫秒） */
-type LastActiveMap = Record<string, number>
-
 /**
- * 所有对访问记录的读改写都经由该队列串行执行。
- * 事件回调（激活、聚焦、关闭）与周期检查、Worker 唤醒时的记录对齐会并发触发，
- * 不串行化会出现"丢失更新"：旧快照把刚刷新的访问时间写回覆盖，
- * 导致活动标签失去保护或闲置标签的倒计时被反复清零。
+ * 串行处理访问记录与周期检查，避免并发覆盖最近访问时间。
  */
 let recordTaskQueue: Promise<unknown> = Promise.resolve()
 function enqueueRecordTask<T>(task: () => Promise<T>): Promise<T> {
@@ -30,17 +26,8 @@ async function getSetting(): Promise<TabAssistantConfig['setting'] | undefined> 
   return storage[StorageKeyEnum.SETTING]
 }
 
-/**
- * 最近访问时间持久化在 chrome.storage.local 中，
- * 这样 Service Worker 被挂起后恢复时计时不会丢失。
- */
-async function getLastActiveMap(): Promise<LastActiveMap> {
-  const storage = await chrome.storage.local.get(StorageKeyEnum.TAB_LAST_ACTIVE)
-  return storage[StorageKeyEnum.TAB_LAST_ACTIVE] || {}
-}
-
-async function setLastActiveMap(map: LastActiveMap) {
-  await chrome.storage.local.set({ [StorageKeyEnum.TAB_LAST_ACTIVE]: map })
+function isTabLocked(tab: chrome.tabs.Tab, locks: AutoCloseLocks) {
+  return (tab.id !== undefined && locks.tab[tab.id]) || locks.group[tab.groupId]
 }
 
 /** 刷新标签页的最近访问时间，重置其关闭倒计时 */
@@ -102,10 +89,11 @@ function shouldSkipTab(tab: chrome.tabs.Tab, windowTabCount: number) {
  * 关闭前重新读取标签状态做最终复核，
  * 避免检查与关闭之间状态变化（如用户刚切换过去）导致误关正在查看的标签页。
  */
-async function closeTabIfStillInactive(tabId: number) {
+async function closeTabIfStillInactive(tabId: number, locks: AutoCloseLocks) {
   try {
     const tab = await chrome.tabs.get(tabId)
     if (tab.active || tab.highlighted || tab.pinned || tab.audible) return
+    if (isTabLocked(tab, locks)) return
     await chrome.tabs.remove(tabId)
   } catch (error) {
     Logger.log('自动关闭标签页失败', tabId, error)
@@ -119,8 +107,11 @@ async function sweepIdleTabs() {
 
   const minutes = setting.autoCloseMinutes || DEFAULT_AUTO_CLOSE_MINUTES
   const timeoutMs = minutes * 60 * 1000
-  const tabs = await chrome.tabs.query({})
-  const map = await getLastActiveMap()
+  const [tabs, map, locks] = await Promise.all([
+    chrome.tabs.query({}),
+    getLastActiveMap(),
+    getAutoCloseLocks(),
+  ])
   const now = Date.now()
 
   const windowTabCount: Record<number, number> = {}
@@ -135,7 +126,7 @@ async function sweepIdleTabs() {
     if (typeof tab.id !== 'number') return
 
     // 被排除的标签页视为刚被访问，排除状态解除后重新获得完整倒计时
-    if (shouldSkipTab(tab, windowTabCount[tab.windowId] || 0)) {
+    if (isTabLocked(tab, locks) || shouldSkipTab(tab, windowTabCount[tab.windowId] || 0)) {
       next[tab.id] = now
       return
     }
@@ -154,7 +145,9 @@ async function sweepIdleTabs() {
 
   if (!idleTabIds.length) return
   Logger.log('自动关闭闲置标签页', idleTabIds)
-  await Promise.all(idleTabIds.map(tabId => closeTabIfStillInactive(tabId)))
+  await withAutoCloseLocks(async currentLocks => {
+    await Promise.all(idleTabIds.map(tabId => closeTabIfStillInactive(tabId, currentLocks)))
+  })
 }
 
 /** 根据设置开启或停止周期检查，设置变更（保存设置后重载）时会再次调用 */
@@ -205,6 +198,24 @@ export function setupAutoClose() {
 
   chrome.tabs.onRemoved.addListener(tabId => {
     void removeTabRecord(tabId)
+    void enqueueRecordTask(() => setAutoCloseLock('tab', tabId, false))
+  })
+
+  chrome.tabs.onReplaced.addListener((addedTabId, removedTabId) => {
+    void enqueueRecordTask(() => withAutoCloseLocks(async locks => {
+      if (!locks.tab[removedTabId]) return
+      const tab = { ...locks.tab, [addedTabId]: true as const }
+      delete tab[removedTabId]
+      await chrome.storage.session.set({ [AUTO_CLOSE_LOCKS_KEY]: { ...locks, tab } })
+    }))
+  })
+
+  chrome.tabGroups.onRemoved.addListener(group => {
+    void enqueueRecordTask(async () => {
+      // 分组移到其他窗口时也会触发 onRemoved，先确认该分组已不存在。
+      const currentGroup = await chrome.tabGroups.get(group.id).catch(() => undefined)
+      if (!currentGroup) await setAutoCloseLock('group', group.id, false)
+    })
   })
 
   chrome.alarms.onAlarm.addListener(alarm => {

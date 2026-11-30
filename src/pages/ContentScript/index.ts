@@ -1,5 +1,6 @@
 /** Optional click and page-change capture; active only with AI + capture enabled. */
 import { watchPageContentChanges } from './pageChanges'
+import { FEATURE_FLAGS } from '../../common/features'
 
 const MAX_TEXT = 120
 const MAX_HREF = 300
@@ -86,7 +87,7 @@ function setCapture(enabled: boolean) {
 }
 
 const applySettings = (settings: { aiAutoGroupEnabled?: boolean; rememberClickSource?: boolean } | undefined) => {
-  setCapture(settings?.aiAutoGroupEnabled === true && settings?.rememberClickSource === true)
+  setCapture(FEATURE_FLAGS.aiGrouping && settings?.aiAutoGroupEnabled === true && settings?.rememberClickSource === true)
 }
 const settingsChanged = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
   if (area === 'sync' && changes.TA_SETTING) applySettings(changes.TA_SETTING.newValue)

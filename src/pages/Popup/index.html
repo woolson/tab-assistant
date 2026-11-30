@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-surface="popup">
   <head>
     <meta charset="UTF-8" />
     <title></title>
@@ -7,7 +7,7 @@
       html,
       body,
       #app-container {
-        width: 750px;
+        width: 800px;
         height: 600px;
         margin: 0;
         overflow: hidden;
@@ -20,17 +20,35 @@
 
       .popup-boot {
         display: flex;
+        box-sizing: border-box;
+        gap: 0;
         width: 100%;
         height: 100%;
+        padding: 0;
+        background: #f5f7fb;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
 
-      .popup-boot-sidebar {
-        flex: 0 0 120px;
-        width: 120px;
+      .popup-boot-frame,
+      .popup-boot-frame > * {
+        box-sizing: border-box;
+      }
+
+      .popup-boot-frame {
+        display: flex;
+        flex: 1 1 auto;
+        min-width: 0;
         height: 100%;
-        background: #eef7ff;
-        border-right: 1px solid rgba(35, 105, 235, 0.09);
+        background: #f5f7fb;
+        overflow: hidden;
+      }
+
+      .popup-boot-sidebar {
+        flex: 0 0 132px;
+        width: 132px;
+        height: 100%;
+        background: #f8fafc;
+        border-right: 0.5px solid rgba(58, 84, 125, 0.12);
       }
 
       .popup-boot-main {
@@ -40,6 +58,7 @@
         flex: 1 1 auto;
         min-width: 0;
         height: 100%;
+        background: #f5f7fb;
       }
 
       .popup-boot-status {
@@ -71,9 +90,15 @@
           background: #101722;
         }
 
-        .popup-boot-sidebar {
-          background: #101d2f;
-          border-right-color: rgba(131, 176, 255, 0.12);
+        .popup-boot {
+          background: #101722;
+        }
+
+        .popup-boot-frame,
+        .popup-boot-sidebar,
+        .popup-boot-main {
+          background: #101722;
+          border-color: rgba(131, 176, 255, 0.12);
         }
 
         .popup-boot-status {
@@ -86,13 +111,15 @@
   <body>
     <div id="app-container">
       <div class="popup-boot">
-        <aside class="popup-boot-sidebar" aria-hidden="true"></aside>
-        <main class="popup-boot-main">
-          <div class="popup-boot-status" role="status" aria-live="polite">
-            <span class="popup-boot-spinner" aria-hidden="true"></span>
-            <span data-popup-boot-status>Loading…</span>
-          </div>
-        </main>
+        <div class="popup-boot-frame">
+          <aside class="popup-boot-sidebar" aria-hidden="true"></aside>
+          <main class="popup-boot-main">
+            <div class="popup-boot-status" role="status" aria-live="polite">
+              <span class="popup-boot-spinner" aria-hidden="true"></span>
+              <span data-popup-boot-status>Loading…</span>
+            </div>
+          </main>
+        </div>
       </div>
     </div>
   </body>

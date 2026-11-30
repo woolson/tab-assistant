@@ -1,6 +1,7 @@
 import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import {
   Button,
+  ConfigProvider,
   Drawer,
   Form,
   Input,
@@ -10,8 +11,10 @@ import {
   Segmented,
   Select,
   Space,
+  Switch,
   Tooltip,
 } from 'antd';
+import type { ThemeConfig } from 'antd';
 import { useForm } from 'antd/lib/form/Form';
 import { v4 as uuid } from 'uuid';
 import {
@@ -39,13 +42,44 @@ import { CSS } from '@dnd-kit/utilities';
 import PageHeader from '../PageHeader';
 import AiSettings from './AiSettings';
 import AiRegroupAllButton from './AiRegroupAllButton';
+import ConditionFields, { defaultGroupingCondition, describeGroupingCondition } from './ConditionFields';
+import SavedTabGroupRules from './SavedTabGroupRules';
 import './style.less';
 import { reloadConfig } from '@/common';
 import { StorageKeyEnum } from '@/common/const';
+import { FEATURE_FLAGS } from '@/common/features';
+import { isGroupingRuleEnabled, isGroupingTitle, orderGroupingRules, readGroupingConditions, type GroupingConditions } from '@/common/groupingRules';
 import { MatchTypeEnum, RuleItem } from '@/pages/Background/types';
 import { useI18n } from '@/common/i18n';
 
 const COLOR_KEYS = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan'] as const;
+
+const MATCH_MODES = {
+  [MatchTypeEnum.Domain]: { className: 'domain', label: 'domain' },
+  [MatchTypeEnum.RegExp]: { className: 'regexp', label: 'regExp' },
+  [MatchTypeEnum.Condition]: { className: 'condition', label: 'groupingConditionMatch' },
+} as const;
+
+interface RuleEditorValues extends GroupingConditions {
+  groupTitle: string;
+  groupColor: RuleItem['groupColor'];
+  matchType: MatchTypeEnum;
+  matchContent: string;
+}
+
+const DARK_RULE_EDITOR_THEME: ThemeConfig = {
+  token: {
+    colorBgElevated: '#151f2d',
+    colorBgContainer: '#101722',
+    colorBorder: '#30415a',
+    colorSplit: '#263345',
+    colorLink: '#8ab4ff',
+    colorLinkHover: '#b1ccff',
+  },
+  components: {
+    Radio: { colorPrimary: '#8ab4ff', buttonCheckedBg: '#19283e' },
+  },
+};
 
 const COLOR_VALUES: Record<string, string> = {
   grey: '#8a94a4',
@@ -56,6 +90,7 @@ const COLOR_VALUES: Record<string, string> = {
   pink: '#e54f9f',
   purple: '#8c45ed',
   cyan: '#16b8ca',
+  orange: '#f58b27',
 };
 
 interface RowContextProps {
@@ -66,6 +101,21 @@ interface RowContextProps {
 const RowContext = React.createContext<RowContextProps>({});
 
 const canUseStorage = () => typeof chrome !== 'undefined' && Boolean(chrome.storage?.sync);
+
+const normalizeRules = (rules: RuleItem[]) => orderGroupingRules(rules).map((rule, index) => ({
+  ...rule,
+  ruleId: rule.ruleId || uuid(),
+  priority: rule.priority ?? 0,
+  sortIndex: index,
+}));
+
+function withStoredRules<Result>(task: (rules: RuleItem[]) => Promise<Result>) {
+  const readAndUpdate = async () => {
+    const stored = await chrome.storage.sync.get(StorageKeyEnum.RULES);
+    return task(stored[StorageKeyEnum.RULES] || []);
+  };
+  return navigator.locks ? navigator.locks.request(StorageKeyEnum.RULES, readAndUpdate) : readAndUpdate();
+}
 
 const createDemoRules = (): RuleItem[] => [
   {
@@ -126,9 +176,11 @@ const DragHandle: React.FC = () => {
 
 const SortableRuleRow: React.FC<{
   rule: RuleItem;
+  updatingEnabled: boolean;
+  onToggle: (ruleId: string, enabled: boolean) => void;
   onEdit: (rule: RuleItem) => void;
-  onDelete: (sortIndex: number) => void;
-}> = ({ rule, onEdit, onDelete }) => {
+  onDelete: (ruleId: string) => void;
+}> = ({ rule, updatingEnabled, onToggle, onEdit, onDelete }) => {
   const { t } = useI18n();
   const {
     attributes,
@@ -151,6 +203,16 @@ const SortableRuleRow: React.FC<{
     () => ({ setActivatorNodeRef, listeners }),
     [setActivatorNodeRef, listeners],
   );
+  const mode = MATCH_MODES[rule.matchType] ?? MATCH_MODES[MatchTypeEnum.Domain];
+  const groupTitle = rule.groupTitle || rule.name;
+  const conditionMode = rule.matchType === MatchTypeEnum.Condition
+    ? t(rule.conditionMode === 'any' ? 'groupingConditionAny' : 'groupingConditionAll')
+    : '';
+  const conditions = rule.matchType === MatchTypeEnum.Condition && Array.isArray(rule.conditions) ? rule.conditions : [];
+  const conditionCount = conditions.length === 1
+    ? t('groupingConditionSingle')
+    : t('groupingConditionCount', { count: conditions.length });
+  const conditionDetails = conditions.map(condition => describeGroupingCondition(condition, t)).filter(Boolean);
 
   return (
     <RowContext.Provider value={contextValue}>
@@ -161,14 +223,26 @@ const SortableRuleRow: React.FC<{
         {...attributes}
       >
         <DragHandle />
-        <strong className="rule-name" title={rule.name}>{rule.name}</strong>
-        <span className={`rule-mode rule-mode-${rule.matchType === MatchTypeEnum.RegExp ? 'regexp' : 'domain'}`}>
-          {rule.matchType === MatchTypeEnum.RegExp ? t('regExp') : t('domain')}
-        </span>
-        <code className="rule-match" title={rule.matchContent}>{rule.matchContent}</code>
+        <strong className="rule-name" title={groupTitle}>{groupTitle}</strong>
+        <span className={`rule-mode rule-mode-${mode.className}`}>{t(mode.label)}</span>
+        {rule.matchType === MatchTypeEnum.Condition ? (
+          <span className="rule-match rule-match-condition" title={[conditionMode, ...conditionDetails].join('\n')}>
+            {conditionMode} · {conditionCount}
+          </span>
+        ) : (
+          <code className="rule-match" title={rule.matchContent}>{rule.matchContent}</code>
+        )}
         <Tooltip title={t(rule.groupColor || 'grey')}>
           <span className="rule-color-dot" aria-label={t(rule.groupColor || 'grey')} />
         </Tooltip>
+        <Switch
+          className="rule-enabled"
+          size="small"
+          aria-label={t('groupingRuleToggle', { name: groupTitle })}
+          checked={isGroupingRuleEnabled(rule)}
+          loading={updatingEnabled}
+          onChange={enabled => onToggle(rule.ruleId, enabled)}
+        />
         <Space className="rule-actions" size={2}>
           <Button
             type="text"
@@ -179,7 +253,7 @@ const SortableRuleRow: React.FC<{
           <Popconfirm
             placement="left"
             title={t('deleteRuleConfirm')}
-            onConfirm={() => onDelete(rule.sortIndex)}
+            onConfirm={() => onDelete(rule.ruleId)}
           >
             <Button type="text" danger icon={<DeleteOutlined />} aria-label={t('delete')} />
           </Popconfirm>
@@ -189,12 +263,16 @@ const SortableRuleRow: React.FC<{
   );
 };
 
-const Rules: React.FC = () => {
+const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
   const { t } = useI18n();
   const [dataSource, setDataSource] = useState<RuleItem[]>([]);
-  const [editData, setEditData] = useState<Partial<RuleItem>>();
-  const [form] = useForm<RuleItem>();
-  const [aiMode, setAiMode] = useState(false);
+  const [updatingRuleIds, setUpdatingRuleIds] = useState<string[]>([]);
+  const [editData, setEditData] = useState<RuleItem | null>();
+  const [form] = useForm<RuleEditorValues>();
+  const matchType = Form.useWatch('matchType', { form, preserve: true });
+  const [savingRule, setSavingRule] = useState(false);
+  const [savedAiMode, setAiMode] = useState(false);
+  const aiMode = FEATURE_FLAGS.aiGrouping && savedAiMode;
   const [modeLoading, setModeLoading] = useState(true);
   const [modeSaving, setModeSaving] = useState(false);
 
@@ -213,7 +291,7 @@ const Rules: React.FC = () => {
 
   const notifyRuleUpdate = useCallback(() => {
     if (typeof chrome !== 'undefined' && Boolean(chrome.runtime?.id)) {
-      reloadConfig(t('ruleUpdateSuccess'));
+      reloadConfig(t('ruleUpdateSuccess'), t('groupingRuleApplyError'));
     } else {
       message.success(t('ruleUpdateSuccess'));
     }
@@ -225,41 +303,60 @@ const Rules: React.FC = () => {
       return;
     }
 
-    const response = await chrome.storage.sync.get(StorageKeyEnum.RULES);
-    const rules: RuleItem[] = response[StorageKeyEnum.RULES] || [];
-    const normalizedRules = rules.map((item, index) => ({
-      ...item,
-      ruleId: item.ruleId || uuid(),
-      priority: item.priority ?? 0,
-      sortIndex: index,
-    }));
-
-    setDataSource(normalizedRules);
-    if (rules.some(item => !item.ruleId || item.priority === undefined)) {
-      await chrome.storage.sync.set({ [StorageKeyEnum.RULES]: normalizedRules });
-    }
+    await withStoredRules(async stored => {
+      const rules = normalizeRules(stored);
+      setDataSource(rules);
+      if (stored.some(rule => !rule.ruleId || rule.priority === undefined)) {
+        await chrome.storage.sync.set({ [StorageKeyEnum.RULES]: rules });
+      }
+    });
   }, []);
 
-  const persistRules = useCallback(async (rules: RuleItem[]) => {
-    setDataSource(rules);
-    if (canUseStorage()) await chrome.storage.sync.set({ [StorageKeyEnum.RULES]: rules });
-    notifyRuleUpdate();
-  }, [notifyRuleUpdate]);
+  const persistRules = useCallback(async (update: (rules: RuleItem[]) => RuleItem[] | undefined) => {
+    const save = async (stored?: RuleItem[]) => {
+      const rules = update(stored ? normalizeRules(stored) : dataSource);
+      if (!rules) return false;
+      if (stored) await chrome.storage.sync.set({ [StorageKeyEnum.RULES]: rules });
+      setDataSource(rules);
+      return true;
+    };
+    try {
+      const saved = canUseStorage() ? await withStoredRules(save) : await save();
+      if (saved) notifyRuleUpdate();
+      return saved;
+    } catch {
+      message.error(t('groupingRuleSaveError'));
+      return false;
+    }
+  }, [dataSource, notifyRuleUpdate, t]);
 
-  const handleDelete = useCallback((sortIndex: number) => {
-    const nextRules = dataSource
-      .filter(item => item.sortIndex !== sortIndex)
-      .map((item, index) => ({ ...item, sortIndex: index }));
-    persistRules(nextRules);
-  }, [dataSource, persistRules]);
+  const handleDelete = useCallback((ruleId: string) => {
+    void persistRules(rules => rules.filter(rule => rule.ruleId !== ruleId)
+      .map((rule, index) => ({ ...rule, sortIndex: index })));
+  }, [persistRules]);
+
+  const handleToggle = useCallback(async (ruleId: string, enabled: boolean) => {
+    setUpdatingRuleIds(ids => [...ids, ruleId]);
+    try {
+      await persistRules(rules => rules.map(rule => rule.ruleId === ruleId ? { ...rule, enabled } : rule));
+    } finally {
+      setUpdatingRuleIds(ids => ids.filter(id => id !== ruleId));
+    }
+  }, [persistRules]);
 
   const openEditor = useCallback((rule?: RuleItem) => {
-    const nextValue: Partial<RuleItem> = rule || {
-      matchType: MatchTypeEnum.Domain,
-      groupColor: 'blue',
-    };
-    setEditData(nextValue);
-    form.setFieldsValue(nextValue);
+    const savedConditions = rule?.matchType === MatchTypeEnum.Condition ? rule.conditions : undefined;
+    setEditData(rule ?? null);
+    form.setFieldsValue({
+      groupTitle: rule?.groupTitle || rule?.name,
+      matchType: rule?.matchType ?? MatchTypeEnum.Domain,
+      groupColor: rule?.groupColor ?? 'blue',
+      matchContent: rule && rule.matchType !== MatchTypeEnum.Condition ? rule.matchContent : undefined,
+      conditionMode: rule?.matchType === MatchTypeEnum.Condition && rule.conditionMode === 'any' ? 'any' : 'all',
+      conditions: Array.isArray(savedConditions) && savedConditions.length
+        ? savedConditions.map(condition => ({ ...condition }))
+        : [{ ...defaultGroupingCondition }],
+    });
   }, [form]);
 
   const closeEditor = useCallback(() => {
@@ -284,43 +381,66 @@ const Rules: React.FC = () => {
   const onDragEnd = ({ active, over }: DragEndEvent) => {
     if (!over || active.id === over.id) return;
 
-    const activeIndex = dataSource.findIndex(record => record.ruleId === active.id);
-    const overIndex = dataSource.findIndex(record => record.ruleId === over.id);
-    const nextRules = arrayMove(dataSource, activeIndex, overIndex)
-      .map((item, index) => ({ ...item, sortIndex: index }));
-    persistRules(nextRules);
+    void persistRules(rules => {
+      const activeIndex = rules.findIndex(rule => rule.ruleId === active.id);
+      const overIndex = rules.findIndex(rule => rule.ruleId === over.id);
+      if (activeIndex < 0 || overIndex < 0) return;
+      return arrayMove(rules, activeIndex, overIndex)
+        .map((rule, index) => ({ ...rule, sortIndex: index, priority: rules.length - index }));
+    });
   };
 
   const onFormOk = async () => {
-    await form.validateFields();
-    const formData = form.getFieldsValue();
-    const nextRules = [...dataSource];
-    const nextRule: RuleItem = {
-      ...formData,
-      sortIndex: editData?.sortIndex ?? Math.max(-1, ...dataSource.map(item => item.sortIndex)) + 1,
-      ruleId: editData?.ruleId || uuid(),
-      priority: editData?.priority ?? 0,
-      groupTitle: formData.name,
-    };
-
-    if (editData?.ruleId) {
-      const index = nextRules.findIndex(item => item.ruleId === editData.ruleId);
-      nextRules[index] = nextRule;
-    } else {
-      nextRules.push(nextRule);
+    if (savingRule) return;
+    setSavingRule(true);
+    try {
+      const values = await form.validateFields().catch(() => undefined);
+      if (!values) return;
+      const groupTitle = values.groupTitle.trim();
+      const saved = await persistRules(rules => {
+        const existing = editData ? rules.find(rule => rule.ruleId === editData.ruleId) : undefined;
+        if (editData && !existing) return;
+        const lastRule = rules[rules.length - 1];
+        const base = {
+          name: existing?.name && existing.groupTitle && existing.name !== existing.groupTitle ? existing.name : groupTitle,
+          groupTitle,
+          groupColor: values.groupColor,
+          sortIndex: existing?.sortIndex ?? rules.length,
+          ruleId: existing?.ruleId || uuid(),
+          priority: existing?.priority ?? Math.min(0, lastRule?.priority ?? 0),
+          enabled: existing?.enabled ?? true,
+        };
+        let nextRule: RuleItem;
+        if (values.matchType === MatchTypeEnum.Condition) {
+          const conditionSettings = readGroupingConditions(values.conditionMode, values.conditions);
+          if ('error' in conditionSettings) return;
+          nextRule = { ...base, matchType: values.matchType, ...conditionSettings };
+        } else {
+          nextRule = { ...base, matchType: values.matchType, matchContent: values.matchContent };
+        }
+        return existing ? rules.map(rule => rule.ruleId === existing.ruleId ? nextRule : rule) : [...rules, nextRule];
+      });
+      if (saved) closeEditor();
+    } finally {
+      setSavingRule(false);
     }
-
-    await persistRules(nextRules);
-    closeEditor();
   };
 
   useEffect(() => {
-    reloadRules();
+    void reloadRules();
+    if (!canUseStorage()) return;
+    const onChange = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
+      if (area === 'sync' && changes[StorageKeyEnum.RULES]) {
+        setDataSource(normalizeRules(changes[StorageKeyEnum.RULES].newValue || []));
+      }
+    };
+    chrome.storage.onChanged.addListener(onChange);
+    return () => chrome.storage.onChanged.removeListener(onChange);
   }, [reloadRules]);
 
   useEffect(() => {
     let cancelled = false;
-    if (!canUseStorage()) { setModeLoading(false); return; }
+    if (!FEATURE_FLAGS.aiGrouping || !canUseStorage()) { setModeLoading(false); return; }
     void chrome.storage.sync.get(StorageKeyEnum.SETTING)
       .then(result => { if (!cancelled) setAiMode(Boolean(result[StorageKeyEnum.SETTING]?.aiAutoGroupEnabled)); })
       .catch(() => { if (!cancelled) message.error(t('aiApiLoadError')); })
@@ -335,6 +455,7 @@ const Rules: React.FC = () => {
   }, []);
 
   const changeMode = async (enabled: boolean) => {
+    if (!FEATURE_FLAGS.aiGrouping) return;
     const previous = aiMode;
     setAiMode(enabled);
     setModeSaving(true);
@@ -369,14 +490,21 @@ const Rules: React.FC = () => {
 
   return (
     <section className={`popup-screen rules-screen grouping-mode-${aiMode ? 'ai' : 'custom'}`} aria-busy={modeLoading}>
-      <PageHeader title={t('tabRules')} subtitle={t('rulesDescription')} actions={aiMode ? <AiRegroupAllButton active={!modeLoading && !modeSaving} /> : actions} />
+      <PageHeader title={t('tabRules')} subtitle={t(FEATURE_FLAGS.aiGrouping ? 'rulesDescription' : 'groupingModeCustomDescription')} actions={aiMode ? <AiRegroupAllButton active={!modeLoading && !modeSaving} /> : actions} />
+      {FEATURE_FLAGS.savedTabGroups && <SavedTabGroupRules colors={COLOR_VALUES} />}
 
-      <div className="grouping-mode-bar">
+      {FEATURE_FLAGS.aiGrouping && <div className="grouping-mode-bar">
         <div className="grouping-mode-copy">
           <span className="grouping-mode-icon" aria-hidden="true">{aiMode ? <RobotOutlined /> : <AppstoreOutlined />}</span>
-          <div>
-            <strong>{t(aiMode ? 'groupingModeAi' : 'groupingModeCustom')}</strong>
-            <p>{t(aiMode ? 'groupingModeAiDescription' : 'groupingModeCustomDescription')}</p>
+          <div className="grouping-mode-details">
+            <div className="grouping-mode-description" data-active={!aiMode} aria-hidden={aiMode}>
+              <strong>{t('groupingModeCustom')}</strong>
+              <p>{t('groupingModeCustomDescription')}</p>
+            </div>
+            <div className="grouping-mode-description" data-active={aiMode} aria-hidden={!aiMode}>
+              <strong>{t('groupingModeAi')}</strong>
+              <p>{t('groupingModeAiDescription')}</p>
+            </div>
           </div>
         </div>
         <div className="grouping-mode-control">
@@ -392,16 +520,17 @@ const Rules: React.FC = () => {
             onChange={value => void changeMode(value === 'ai')}
           />
         </div>
-      </div>
+      </div>}
 
       <div className="rules-custom-pane" hidden={aiMode}>
         <div className="rules-list">
           <div className="rules-list-header">
             <span />
-            <span>{t('groupTitle')}</span>
+            <span>{t('groupingTargetName')}</span>
             <span>{t('matchMode')}</span>
             <span>{t('matchContent')}</span>
             <span>{t('groupColor')}</span>
+            <span>{t('groupingRuleEnabled')}</span>
             <span>{t('actions')}</span>
           </div>
 
@@ -415,6 +544,8 @@ const Rules: React.FC = () => {
                   <SortableRuleRow
                     key={rule.ruleId}
                     rule={rule}
+                    updatingEnabled={updatingRuleIds.includes(rule.ruleId)}
+                    onToggle={handleToggle}
                     onEdit={openEditor}
                     onDelete={handleDelete}
                   />
@@ -431,78 +562,100 @@ const Rules: React.FC = () => {
         </div>
 
       </div>
-      <div className="rules-ai-pane" hidden={!aiMode}>
+      {FEATURE_FLAGS.aiGrouping && <div className="rules-ai-pane" hidden={!aiMode}>
         <AiSettings active={aiMode} />
-      </div>
+      </div>}
 
-      <Drawer
-        rootClassName="rule-editor-drawer"
-        width={294}
-        open={Boolean(editData)}
-        onClose={closeEditor}
-        title={(
-          <div className="drawer-heading">
-            <strong>{editData?.ruleId ? t('editRule') : t('newRule')}</strong>
-            <span>{t('ruleEditorDescription')}</span>
-          </div>
-        )}
-        footer={(
-          <div className="drawer-footer-actions">
-            <Button onClick={closeEditor}>{t('cancel')}</Button>
-            <Button type="primary" onClick={onFormOk}>{t('saveRule')}</Button>
-          </div>
-        )}
-      >
-        <Form form={form} layout="vertical" className="rule-editor-form">
-          <Form.Item
-            label={t('groupTitle')}
-            name="name"
-            rules={[{ required: true, message: t('ruleNameRequired') }]}
-          >
-            <Input placeholder={t('groupTitlePlaceholder')} allowClear />
-          </Form.Item>
+      <ConfigProvider theme={isDarkMode ? DARK_RULE_EDITOR_THEME : undefined}>
+        <Drawer
+          rootClassName="rule-editor-drawer"
+          width="min(440px, 100%)"
+          open={editData !== undefined}
+          onClose={closeEditor}
+          closable={!savingRule}
+          maskClosable={!savingRule}
+          keyboard={!savingRule}
+          title={(
+            <div className="drawer-heading">
+              <strong>{editData?.ruleId ? t('editRule') : t('newRule')}</strong>
+              <span>{t('ruleEditorDescription')}</span>
+            </div>
+          )}
+          footer={(
+            <div className="drawer-footer-actions">
+              <Button onClick={closeEditor} disabled={savingRule}>{t('cancel')}</Button>
+              <Button type="primary" loading={savingRule} onClick={onFormOk}>{t('saveRule')}</Button>
+            </div>
+          )}
+        >
+          <Form form={form} layout="vertical" className="rule-editor-form">
+            <Form.Item
+              label={t('groupingTargetName')}
+              name="groupTitle"
+              rules={[
+                { required: true, whitespace: true, message: t('groupingTargetRequired') },
+                {
+                  validator: async (_, value?: string) => {
+                    const title = value?.trim();
+                    if (title && !isGroupingTitle(title)) throw new Error(t('groupingTargetInvalid'));
+                  },
+                },
+              ]}
+            >
+              <Input placeholder={t('groupTitlePlaceholder')} allowClear />
+            </Form.Item>
 
-          <Form.Item
-            label={t('groupColor')}
-            name="groupColor"
-            rules={[{ required: true, message: t('groupColorRequired') }]}
-          >
-            <Select options={colorOptions} placeholder={t('groupColorPlaceholder')} />
-          </Form.Item>
+            <Form.Item
+              label={t('groupColor')}
+              name="groupColor"
+              rules={[{ required: true, message: t('groupColorRequired') }]}
+            >
+              <Select options={colorOptions} placeholder={t('groupColorPlaceholder')} />
+            </Form.Item>
 
-          <Form.Item
-            label={t('matchMode')}
-            name="matchType"
-            rules={[{ required: true, message: t('matchModeRequired') }]}
-          >
-            <Radio.Group className="rule-match-mode" optionType="button" buttonStyle="outline">
-              <Radio.Button value={MatchTypeEnum.Domain}>{t('matchByDomain')}</Radio.Button>
-              <Radio.Button value={MatchTypeEnum.RegExp}>{t('regExp')}</Radio.Button>
-            </Radio.Group>
-          </Form.Item>
+            <Form.Item
+              label={t('matchMode')}
+              name="matchType"
+              rules={[{ required: true, message: t('matchModeRequired') }]}
+            >
+              <Radio.Group className="rule-match-mode" optionType="button" buttonStyle="outline">
+                <Radio.Button value={MatchTypeEnum.Domain}>{t('matchByDomain')}</Radio.Button>
+                <Radio.Button value={MatchTypeEnum.RegExp}>{t('regExp')}</Radio.Button>
+                <Radio.Button value={MatchTypeEnum.Condition}>{t('groupingConditionMatch')}</Radio.Button>
+              </Radio.Group>
+            </Form.Item>
 
-          <Form.Item
-            className="rule-content-item"
-            label={(
-              <span className="rule-content-label">
-                <span>{t('matchContent')}</span>
-                <Button type="link" icon={<LinkOutlined />} onClick={getCurrentTabUrl}>
-                  {t('insertCurrentDomain')}
-                </Button>
-              </span>
-            )}
-            name="matchContent"
-            rules={[{ required: true, message: t('matchContentRequired') }]}
-            extra={t('regExpMatchTip')}
-          >
-            <Input.TextArea
-              autoSize={{ minRows: 3, maxRows: 5 }}
-              placeholder={t('inputPlaceholder')}
-              allowClear
-            />
-          </Form.Item>
-        </Form>
-      </Drawer>
+            {matchType === MatchTypeEnum.Condition ? <ConditionFields /> : <Form.Item
+              className="rule-content-item"
+              label={(
+                <span className="rule-content-label">
+                  <span>{t('matchContent')}</span>
+                  <Button type="link" icon={<LinkOutlined />} onClick={getCurrentTabUrl}>
+                    {t('insertCurrentDomain')}
+                  </Button>
+                </span>
+              )}
+              name="matchContent"
+              rules={[
+                { required: true, whitespace: true, message: t('matchContentRequired') },
+                {
+                  validator: async (_, value?: string) => {
+                    if (matchType !== MatchTypeEnum.RegExp || !value) return;
+                    try { new RegExp(value); } catch { throw new Error(t('groupingConditionRegExpInvalid')); }
+                  },
+                },
+              ]}
+              extra={matchType === MatchTypeEnum.RegExp ? t('regExpMatchTip') : undefined}
+            >
+              <Input.TextArea
+                autoSize={{ minRows: 3, maxRows: 5 }}
+                placeholder={t('inputPlaceholder')}
+                allowClear
+              />
+            </Form.Item>}
+          </Form>
+        </Drawer>
+      </ConfigProvider>
     </section>
   );
 };

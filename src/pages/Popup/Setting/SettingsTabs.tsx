@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
 import { useI18n } from '@/common/i18n';
+import { FrameResizeObserver } from '../frameResizeObserver';
 
 const tabs = [
   { key: 'appearance', labelKey: 'settingsGeneralTab' },
@@ -10,7 +11,10 @@ const tabs = [
 ] as const;
 
 export type SettingsTab = typeof tabs[number]['key'];
+export type SettingsGuideSection = 'appearance' | 'search' | 'pageIndex';
 
+export const settingsGuideTab = (section: SettingsGuideSection): SettingsTab => section === 'pageIndex' ? 'search' : section;
+export const settingsTabIndex = (tab: SettingsTab) => tabs.findIndex(item => item.key === tab);
 export const settingsTabId = (tab: SettingsTab) => `settings-tab-${tab}`;
 export const settingsPanelId = (tab: SettingsTab) => `settings-panel-${tab}`;
 
@@ -21,8 +25,36 @@ interface SettingsTabsProps {
 }
 
 const SettingsTabs: React.FC<SettingsTabsProps> = ({ activeTab, onChange, showDecisionLog }) => {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
   const visibleTabs = showDecisionLog ? tabs : tabs.filter(tab => tab.key !== 'decisionLog');
+  const tabListRef = useRef<HTMLDivElement>(null);
+  const sliderRef = useRef<HTMLSpanElement>(null);
+  const sliderBounds = useRef<{ left: number; width: number }>();
+
+  useLayoutEffect(() => {
+    const tabList = tabListRef.current;
+    const slider = sliderRef.current;
+    if (!tabList || !slider) return;
+
+    const alignSlider = () => {
+      const selected = tabList.querySelector<HTMLButtonElement>('[aria-selected="true"]');
+      if (!selected) return;
+      const { offsetLeft: left, offsetWidth: width } = selected;
+      const previous = sliderBounds.current;
+      if (previous?.left === left && previous.width === width) return;
+
+      slider.style.width = `${width}px`;
+      slider.style.transform = `translate3d(${left}px, 0, 0)`;
+      slider.hidden = false;
+      sliderBounds.current = { left, width };
+    };
+
+    alignSlider();
+    const observer = new FrameResizeObserver(alignSlider);
+    observer.observe(tabList);
+    tabList.querySelectorAll('[role="tab"]').forEach(tab => observer.observe(tab));
+    return () => observer.disconnect();
+  }, [activeTab, language, showDecisionLog]);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const current = visibleTabs.findIndex(tab => tab.key === activeTab);
@@ -44,7 +76,8 @@ const SettingsTabs: React.FC<SettingsTabsProps> = ({ activeTab, onChange, showDe
   };
 
   return (
-    <div className="settings-tabs" role="tablist" aria-label={t('navSettings')} aria-orientation="horizontal" onKeyDown={onKeyDown}>
+    <div ref={tabListRef} className="settings-tabs" role="tablist" aria-label={t('navSettings')} aria-orientation="horizontal" onKeyDown={onKeyDown}>
+      <span ref={sliderRef} className="settings-tab-slider" aria-hidden="true" hidden />
       {visibleTabs.map(({ key, labelKey }) => (
         <button
           key={key}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { createContext, runInContext } from 'node:vm'
 import ts from 'typescript'
 
@@ -36,14 +37,14 @@ function fixture() {
     },
     body: { appendChild: () => {} },
   }
-  const context = createContext({ chrome, document, URLSearchParams,
+  const context = createContext({ chrome, document, URL, URLSearchParams,
     setTimeout: (...args: any[]) => (globalThis.setTimeout as any)(...args), clearTimeout: (timer: any) => globalThis.clearTimeout(timer),
   })
   function load(file: string): any {
     let code = compiled.get(file)
     if (!code) { code = ts.transpileModule(readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText; compiled.set(file, code) }
     const module = { exports: {} }
-    const require = (name: string) => { assert.equal(name, './const'); return load('src/common/const.ts') }
+    const require = (name: string) => load(resolve(dirname(file), `${name}.ts`))
     runInContext(`(function(require,module,exports){${code}\n})`, context)(require, module, module.exports)
     return module.exports
   }
@@ -92,6 +93,7 @@ test('invalid JSON, shapes, regexes and setting types are rejected before writin
   const f = fixture()
   for (const source of ['bad JSON', 'null', '[]', '{}', '{"TAB_ASSISTANT_RULES":{}}',
     JSON.stringify({ TAB_ASSISTANT_RULES: [null] }), JSON.stringify({ TAB_ASSISTANT_RULES: [rule({ matchType: 99 })] }),
+    JSON.stringify({ TAB_ASSISTANT_RULES: [rule({ enabled: 'false' })] }),
     JSON.stringify({ TAB_ASSISTANT_RULES: [rule({ matchType: 1, matchContent: '[' })] }),
     JSON.stringify({ TA_SETTING: { removeKeywordList: 'www' } }), JSON.stringify({ TA_SETTING: { aiAutoGroupEnabled: 'false' } }),
     JSON.stringify({ TA_SETTING: { theme: 'unknown' } }), JSON.stringify({ TA_SETTING: { autoCloseMinutes: 0 } }),
@@ -114,6 +116,35 @@ test('legacy rule IDs/priorities normalize into a sortable array and preserve va
   assert.equal(backup.TAB_ASSISTANT_RULES[0].priority, 0)
   assert.deepEqual(plain(backup.TAB_ASSISTANT_RULES.map((item: any) => item.sortIndex)), [0, 1])
   assert.ok(new RegExp(backup.TAB_ASSISTANT_RULES[0].matchContent).test('https://docs.example/project'))
+})
+
+test('a mixed backup round-trips all match types and their enabled states', async () => {
+  const f = fixture()
+  const conditional = {
+    ruleId: 'condition', name: '项目资料', groupTitle: '项目', priority: 1, sortIndex: 2, enabled: false,
+    matchType: 2, conditionMode: 'any', conditions: [
+      { field: 'title', operator: 'contains', value: '项目' },
+      { field: 'query', parameter: 'project', operator: 'exists' },
+    ],
+  }
+  const rules = [rule(), rule({ ruleId: 'regex', matchType: 1, matchContent: '/docs$', sortIndex: 1, enabled: true }), conditional]
+  await f.api.importSettingsText(JSON.stringify({ TAB_ASSISTANT_RULES: rules }))
+  const exported = JSON.stringify({ TAB_ASSISTANT_RULES: f.sync.TAB_ASSISTANT_RULES })
+  assert.deepEqual(plain(f.api.parseSettingsBackup(exported).TAB_ASSISTANT_RULES), rules)
+})
+
+test('invalid imported conditions report the offending field before writing any settings', async () => {
+  const f = fixture()
+  const importCondition = (condition: object) => f.api.importSettingsText(JSON.stringify({ TA_SETTING: { theme: 'dark' },
+    TAB_ASSISTANT_RULES: [rule(), rule({ matchType: 2, conditionMode: 'all', conditions: [condition] })],
+  }))
+  await assert.rejects(importCondition({ field: 'fragment', operator: 'regexp', value: '(' }), {
+    code: 'regexp', field: 'TAB_ASSISTANT_RULES[1].conditions[0].value',
+  })
+  await assert.rejects(importCondition({ field: 'query', operator: 'exists' }), {
+    code: 'format', field: 'TAB_ASSISTANT_RULES[1].conditions[0].parameter',
+  })
+  assert.equal(f.writes.length, 0)
 })
 
 test('success waits for a positive background acknowledgement, while reload errors report saved-but-not-applied', async () => {
@@ -147,7 +178,8 @@ test('popup import opens one persistent extension page; that page and the side p
   const f = fixture()
   assert.equal(await f.api.openSettingsImportPage('popup', ''), true)
   assert.equal(f.opened.length, 1)
-  assert.equal(f.opened[0].url, 'chrome-extension://fixture/popup.html?page=about&transfer=import')
+  assert.equal(f.opened[0].url, 'chrome-extension://fixture/popup.html?page=setting&transfer=import')
+  assert.equal(await f.api.openSettingsImportPage('popup', '?page=setting&transfer=import'), false)
   assert.equal(await f.api.openSettingsImportPage('popup', '?page=about&transfer=import'), false)
   assert.equal(await f.api.openSettingsImportPage('sidepanel', ''), false)
   assert.equal(f.opened.length, 1)

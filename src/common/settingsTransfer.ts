@@ -1,5 +1,6 @@
 import { EventNameEnum, StorageKeyEnum } from './const'
-import type { RuleItem, TabAssistantConfig } from '../pages/Background/types'
+import { MatchTypeEnum, type RuleItem, type TabAssistantConfig } from '../pages/Background/types'
+import { isGroupingTitle, readGroupingConditions } from './groupingRules'
 
 type Settings = TabAssistantConfig['setting']
 export interface SettingsBackup {
@@ -41,23 +42,35 @@ export function parseSettingsBackup(source: string): SettingsBackup {
       const name = text(rule.name) ? rule.name : rule.groupTitle
       const groupTitle = text(rule.groupTitle) ? rule.groupTitle : name
       if (!text(name)) return invalid(`${path}.name`)
-      if (!text(groupTitle) || ['__proto__', 'constructor', 'prototype'].includes(groupTitle)) return invalid(`${path}.groupTitle`)
-      if (!text(rule.matchContent)) return invalid(`${path}.matchContent`)
-      if (rule.matchType !== 0 && rule.matchType !== 1) return invalid(`${path}.matchType`)
-      if (rule.matchType === 1) {
-        try { new RegExp(rule.matchContent) } catch { throw new SettingsTransferError('regexp', `${path}.matchContent`) }
-      }
+      if (!text(groupTitle) || !isGroupingTitle(groupTitle)) return invalid(`${path}.groupTitle`)
+      if (own(rule, 'enabled') && typeof rule.enabled !== 'boolean') return invalid(`${path}.enabled`)
       if (rule.priority !== undefined && (typeof rule.priority !== 'number' || !Number.isFinite(rule.priority))) return invalid(`${path}.priority`)
       const colors = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan']
       if (rule.groupColor !== undefined && (typeof rule.groupColor !== 'string' || !colors.includes(rule.groupColor))) return invalid(`${path}.groupColor`)
       let ruleId = text(rule.ruleId) && !ids.has(rule.ruleId) ? rule.ruleId : `imported-rule-${index}`
       while (ids.has(ruleId)) ruleId += '-import'
       ids.add(ruleId)
-      return {
-        ruleId, name, groupTitle, matchType: rule.matchType, matchContent: rule.matchContent,
+      const base = {
+        ruleId, name, groupTitle,
         priority: typeof rule.priority === 'number' ? rule.priority : 0, sortIndex: index,
+        ...(typeof rule.enabled === 'boolean' ? { enabled: rule.enabled } : {}),
         ...(rule.groupColor !== undefined ? { groupColor: rule.groupColor as RuleItem['groupColor'] } : {}),
       }
+      const { matchType } = rule
+      if (matchType === MatchTypeEnum.Condition) {
+        const conditions = readGroupingConditions(rule.conditionMode, rule.conditions)
+        if ('error' in conditions) {
+          const { code, field } = conditions.error
+          throw new SettingsTransferError(code === 'regexp' ? 'regexp' : 'format', `${path}.${field}`)
+        }
+        return { ...base, matchType, ...conditions }
+      }
+      if (matchType !== MatchTypeEnum.Domain && matchType !== MatchTypeEnum.RegExp) return invalid(`${path}.matchType`)
+      if (!text(rule.matchContent)) return invalid(`${path}.matchContent`)
+      if (matchType === MatchTypeEnum.RegExp) {
+        try { new RegExp(rule.matchContent) } catch { throw new SettingsTransferError('regexp', `${path}.matchContent`) }
+      }
+      return { ...base, matchType, matchContent: rule.matchContent }
     })
   }
   if (own(data, StorageKeyEnum.SETTING)) {
@@ -112,7 +125,7 @@ export function chooseSettingsFile(): Promise<File | undefined> {
 export async function openSettingsImportPage(surface: 'popup' | 'sidepanel', search: string): Promise<boolean> {
   if (surface !== 'popup' || new URLSearchParams(search).get('transfer') === 'import') return false
   if (typeof chrome === 'undefined' || !chrome.runtime?.getURL || !chrome.tabs?.create) return false
-  await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?page=about&transfer=import'), active: true })
+  await chrome.tabs.create({ url: chrome.runtime.getURL('popup.html?page=setting&transfer=import'), active: true })
   return true
 }
 
@@ -134,12 +147,17 @@ export async function importSettingsText(source: string): Promise<SettingsBackup
   const imported = parseSettingsBackup(source)
   if (typeof chrome === 'undefined' || !chrome.storage?.sync) throw new SettingsTransferError('save')
   const changes: SettingsBackup = { ...imported }
-  try {
+  const save = async () => {
     if (imported.TA_SETTING) {
       const stored = await chrome.storage.sync.get(StorageKeyEnum.SETTING)
       changes.TA_SETTING = { ...(record(stored.TA_SETTING) ? stored.TA_SETTING : {}), ...imported.TA_SETTING }
     }
     await chrome.storage.sync.set(changes)
+  }
+  try {
+    const locks = imported.TAB_ASSISTANT_RULES && typeof navigator !== 'undefined' ? navigator.locks : undefined
+    if (locks) await locks.request(StorageKeyEnum.RULES, save)
+    else await save()
   } catch { throw new SettingsTransferError('save') }
   await waitForSettingsReload()
   return changes

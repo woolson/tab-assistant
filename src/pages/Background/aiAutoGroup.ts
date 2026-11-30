@@ -70,7 +70,7 @@ export interface AiGroupingHost {
   invalidateAiPageContext?(tabId: number): void
   isDisposed(): boolean
   hasManualTabHold(tabId: number): boolean
-  shouldUseExistingGrouping(url: string): boolean
+  shouldUseExistingGrouping(url: string, tab?: Pick<chrome.tabs.Tab, 'url' | 'title'>): boolean
   groupTabWithExistingRules(tab: chrome.tabs.Tab, expectedGroupId?: number): Promise<void>
   joinTabToGroup(tab: chrome.tabs.Tab, groupId: number, expectedGroupId?: number): Promise<boolean | void>
   createGroupForTab(tab: chrome.tabs.Tab, title: string, expectedGroupId?: number): Promise<boolean | void>
@@ -109,7 +109,7 @@ export function regroupTabWithAi(host: AiGroupingHost, tabId: number, expected?:
     const url = tab && readRealUrl(tab)
     if (!tab || !url || host.isDisposed() || tab.pinned || host.hasManualTabHold(tabId)) return 'skipped'
     if (expected && (tab.windowId !== expected.windowId || tab.groupId !== expected.groupId)) return 'skipped'
-    if (host.shouldUseExistingGrouping(url)) {
+    if (host.shouldUseExistingGrouping(url, tab)) {
       await host.groupTabWithExistingRules(tab, isGroupedId(tab.groupId) ? tab.groupId : undefined)
       recordDecision(tab, url, { trigger: 'full-regroup', result: 'rule', via: 'rule', modelStatus: 'not-asked' })
       return 'processed'
@@ -292,7 +292,7 @@ async function settleNewTab(host: AiGroupingHost, tabId: number, waitForUrl: boo
   if (!url) return
   attempt.url = url
   attempt.title = ready.title
-  if (!/^https?:\/\//i.test(url) && !host.shouldUseExistingGrouping(url)) return
+  if (!/^https?:\/\//i.test(url) && !host.shouldUseExistingGrouping(url, ready)) return
 
   const enqueuedAt = Date.now()
   const sourceTab = await readSourceTab(tabId, ready.openerTabId)
@@ -325,9 +325,9 @@ async function settleNewTab(host: AiGroupingHost, tabId: number, waitForUrl: boo
       if (!currentUrl) return
       attempt.url = currentUrl
       attempt.title = latest.title
-      if (!/^https?:\/\//i.test(currentUrl) && !host.shouldUseExistingGrouping(currentUrl)) return
+      if (!/^https?:\/\//i.test(currentUrl) && !host.shouldUseExistingGrouping(currentUrl, latest)) return
 
-      if (host.shouldUseExistingGrouping(currentUrl)) {
+      if (host.shouldUseExistingGrouping(currentUrl, latest)) {
         await host.groupTabWithExistingRules(latest)
         recordDecision(latest, currentUrl, { result: 'rule', via: 'rule', modelStatus: 'not-asked' })
         return

@@ -36,7 +36,6 @@ const AiTokenUsage: React.FC = () => {
   const unreported = rows.reduce((total, row) => total + row.unreportedRequests, 0);
   return (
     <section className="ai-token-usage" aria-label={t('aiTokenUsageTitle')} aria-busy={loading}>
-      <h3>{t('aiTokenUsageTitle')}</h3>
       <p className="ai-token-usage-hint">{t('aiTokenUsageExtra')}</p>
       {loading ? <p className="ai-token-usage-hint">{t('aiTokenUsageLoading')}</p>
         : loadError ? <p className="ai-token-usage-hint">{t('aiTokenUsageLoadError')}</p>

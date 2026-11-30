@@ -1,19 +1,29 @@
-import type { QuickSearchSize } from '../../common/quickSearch'
+import type { QuickSearchFallbackDetail, QuickSearchSize } from '../../common/quickSearch'
 import type { QuickSearchAppearance } from '../../common/quickSearchAppearance'
 import type { SearchGlassController } from '../../common/glass'
 
+export type QuickSearchOverlayResult = { state: 'open' } | { state: 'closed' } | { state: 'unavailable'; detail: QuickSearchFallbackDetail; error?: string }
+
 /** Self-contained: Chrome serializes this function into the active tab's isolated world. */
-export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', frameUrl: string, preferredSize?: QuickSearchSize | null, initialAppearance?: QuickSearchAppearance): { state: 'open' | 'closed' | 'unavailable' } {
+export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', frameUrl: string, preferredSize?: QuickSearchSize | null, initialAppearance?: QuickSearchAppearance): QuickSearchOverlayResult {
   const scope = globalThis as typeof globalThis & {
     __taCreateSearchGlass?: (container: HTMLElement, appearance: QuickSearchAppearance) => SearchGlassController
     __taQuickSearchOverlay?: { host: HTMLElement; url: string; close: (immediate?: boolean) => void; reveal?: () => void; isClosing?: () => boolean; dispose?: () => void; applyAppearance?: (appearance: QuickSearchAppearance) => void }
   }
+  const failed = (detail: QuickSearchFallbackDetail, error: unknown): QuickSearchOverlayResult => ({
+    state: 'unavailable', detail, error: error instanceof Error ? error.message : typeof error === 'string' ? error : undefined,
+  })
   const previous = scope.__taQuickSearchOverlay
   if (action === 'reveal') {
-    if (!previous?.host.isConnected || previous.url !== frameUrl || previous.isClosing?.()) return { state: 'unavailable' }
-    if (initialAppearance) previous.applyAppearance?.(initialAppearance)
-    previous.reveal?.()
-    return { state: 'open' }
+    if (!previous?.host.isConnected || previous.url !== frameUrl || previous.isClosing?.()) return { state: 'unavailable', detail: 'overlay-detached' }
+    try {
+      if (initialAppearance) previous.applyAppearance?.(initialAppearance)
+      previous.reveal?.()
+      return { state: 'open' }
+    } catch (error) {
+      try { previous.close(true) } catch { /* Preserve the error from showing the overlay. */ }
+      return failed('overlay-reveal', error)
+    }
   }
   if (previous) {
     if (action === 'close' && previous.url !== frameUrl) return { state: 'closed' }
@@ -26,14 +36,27 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
     }
   }
   if (action === 'close') return { state: 'closed' }
-  if (!document.documentElement) return { state: 'unavailable' }
-  if (!scope.__taCreateSearchGlass) return { state: 'unavailable' }
+  if (!document.documentElement) return { state: 'unavailable', detail: 'document-root-missing' }
 
-  const focused = document.activeElement as HTMLElement | null
-  const host = document.createElement('div')
-  host.style.setProperty('all', 'initial', 'important')
-  const shadow = host.attachShadow({ mode: 'closed' })
-  const style = document.createElement('style')
+  let focused: HTMLElement | null = null
+  let host: HTMLDivElement, style: HTMLStyleElement, dialog: HTMLDialogElement, frame: HTMLIFrameElement
+  try {
+    host = document.createElement('div')
+    host.style.setProperty('all', 'initial', 'important')
+    const shadow = host.attachShadow({ mode: 'closed' })
+    style = document.createElement('style')
+    dialog = document.createElement('dialog')
+    if (typeof dialog.showModal !== 'function') return { state: 'unavailable', detail: 'modal-unsupported' }
+    dialog.setAttribute('aria-label', 'TabAssistant')
+    frame = document.createElement('iframe')
+    frame.src = frameUrl
+    frame.title = 'TabAssistant'
+    frame.referrerPolicy = 'no-referrer'
+    dialog.append(frame)
+    shadow.append(style, dialog)
+  } catch (error) {
+    return failed('overlay-mount', error)
+  }
   style.textContent = `
     :host { all: initial !important; }
     dialog { all: initial; box-sizing: border-box; display: block; position: fixed; inset: 0; margin: auto;
@@ -41,6 +64,11 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
       max-width: none; max-height: none; padding: 0; border: 0;
       border-radius: var(--qs-corner-radius, 38px); overflow: visible; background: transparent;
       box-shadow: 0 0 0 100vmax transparent, 0 24px 90px transparent; transition: box-shadow 100ms ease-out; color-scheme: normal; }
+    dialog:not([open]) { visibility: hidden; pointer-events: none; }
+    dialog[data-theme='dark'] { --qs-glass-rgb: 20,26,39; }
+    dialog[data-basic-surface='true']::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+      background: rgba(var(--qs-glass-rgb), var(--qs-glass-opacity)); transition: opacity 100ms ease-out; }
+    dialog[data-material='frosted'][data-basic-surface='true']::before { backdrop-filter: blur(var(--qs-glass-blur)) saturate(1.5); }
     dialog[data-ready='true'] { box-shadow: 0 0 0 100vmax rgba(8,12,22,.48), 0 24px 90px rgba(0,0,0,.22); }
     dialog::backdrop { background: transparent; opacity: 0; transition: opacity 100ms ease-out; }
     dialog[data-ready='true']::backdrop { opacity: 1; }
@@ -49,9 +77,9 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
     iframe { position: relative; z-index: 3; display: block; width: 100%; height: 100%; border: 0; border-radius: inherit; background: transparent; opacity: 0; transition: opacity 100ms ease-out, transform 160ms ease-out; }
     dialog[data-ready='true'] iframe { opacity: 1; }
     dialog .ta-glass-layer { transition: opacity 100ms ease-out; }
-    dialog:not([data-ready='true']) .ta-glass-layer { opacity: 0; }
+    dialog:not([data-ready='true']) .ta-glass-layer, dialog:not([data-ready='true'])::before { opacity: 0; }
     dialog[data-closing='true'] { box-shadow: 0 0 0 100vmax transparent, 0 24px 90px transparent; transition: box-shadow 160ms ease-in; }
-    dialog[data-closing='true'] .ta-glass-layer { opacity: 0; transition: opacity 160ms ease-in; }
+    dialog[data-closing='true'] .ta-glass-layer, dialog[data-closing='true']::before { opacity: 0; transition: opacity 160ms ease-in; }
     dialog[data-closing='true'] iframe { opacity: 0; transform: translateY(4px) scale(.985); transition: opacity 160ms ease-in, transform 160ms ease-in; }
     dialog[data-resizing='true'] { user-select: none; }
     dialog[data-resizing='true'] iframe { pointer-events: none; }
@@ -72,20 +100,11 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
     .resize-handle[data-resize='se']::after { content: ''; position: absolute; right: calc(var(--qs-corner-radius, 38px) * .3 + 4px); bottom: calc(var(--qs-corner-radius, 38px) * .3 + 4px); width: 9px; height: 9px;
       background: repeating-linear-gradient(135deg, transparent 0 3px, rgba(135,145,170,.6) 3px 4px, transparent 4px 6px); clip-path: polygon(100% 0, 100% 100%, 0 100%); }
     @supports (corner-shape: squircle) {
-      dialog { corner-shape: squircle; } iframe { corner-shape: inherit; }
+      dialog { corner-shape: squircle; } iframe, dialog::before { corner-shape: inherit; }
       .resize-handle[data-resize='se']::after { right: calc(var(--qs-corner-radius, 38px) * .16 + 4px); bottom: calc(var(--qs-corner-radius, 38px) * .16 + 4px); }
     }
-    @media (prefers-reduced-motion: reduce) { iframe, dialog::backdrop, dialog, dialog .ta-glass-layer { transition: none !important; } }
+    @media (prefers-reduced-motion: reduce) { iframe, dialog::backdrop, dialog::before, dialog, dialog .ta-glass-layer { transition: none !important; } }
   `
-  const dialog = document.createElement('dialog')
-  if (typeof dialog.showModal !== 'function') return { state: 'unavailable' }
-  dialog.setAttribute('aria-label', 'TabAssistant')
-  const frame = document.createElement('iframe')
-  frame.src = frameUrl
-  frame.title = 'TabAssistant'
-  frame.referrerPolicy = 'no-referrer'
-  dialog.append(frame)
-  shadow.append(style, dialog)
 
   // These constants stay inside the serialized function; persist only after an actual drag.
   const sizeKey = 'TA_QUICK_SEARCH_SIZE'
@@ -105,6 +124,15 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
   let preparedAppearance = initialAppearance
   let appearance: Partial<QuickSearchAppearance> = initialAppearance || {}
   const themeMedia = window.matchMedia?.('(prefers-color-scheme: dark)')
+  const destroyGlass = () => {
+    try { glass?.destroy() } catch { /* Continue removing the dialog. */ }
+    glass = undefined
+  }
+  const useBasicSurface = () => {
+    destroyGlass()
+    dialog.querySelector('.ta-glass-scene')?.remove()
+    dialog.setAttribute('data-basic-surface', 'true')
+  }
   const applyAppearance = (value?: Partial<QuickSearchAppearance>) => {
     if (disposed || closing) return
     appearance = value && typeof value === 'object' ? value : {}
@@ -122,7 +150,7 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
     dialog.style.setProperty('--qs-glass-opacity', opacity.toFixed(2))
     dialog.style.setProperty('--qs-glass-blur', `${visualBlur}px`)
     dialog.style.setProperty('--qs-corner-radius', '38px')
-    glass?.update(preparedAppearance)
+    try { glass?.update(preparedAppearance) } catch { useBasicSurface() }
   }
   const themeChanged = () => applyAppearance(appearance)
   const settingsChanged = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
@@ -193,9 +221,9 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
     window.removeEventListener('pagehide', leaving)
     window.removeEventListener('resize', viewportChanged)
     themeMedia?.removeEventListener?.('change', themeChanged)
-    if (typeof chrome !== 'undefined') chrome.storage?.onChanged?.removeListener(settingsChanged)
+    try { chrome.storage?.onChanged?.removeListener(settingsChanged) } catch { /* The extension context may be gone. */ }
     dialog.removeEventListener('transitionend', transitionEnded)
-    glass?.destroy()
+    destroyGlass()
     if (dialog.open) dialog.close()
     host.remove()
     if (scope.__taQuickSearchOverlay?.host === host) {
@@ -229,26 +257,30 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
     if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) close()
   })
   dialog.addEventListener('transitionend', transitionEnded)
-  document.documentElement.append(host)
-  applyAppearance(appearance)
   const reveal = () => {
+    if (!dialog.open) {
+      try { glass = scope.__taCreateSearchGlass?.(dialog, preparedAppearance as QuickSearchAppearance) } catch { /* Use the CSS surface below. */ }
+      if (!glass) useBasicSurface()
+      focused = document.activeElement as HTMLElement | null
+      // Let the page retain focus and stay interactive until the search iframe is ready.
+      dialog.showModal()
+    }
     dialog.setAttribute('data-ready', 'true')
     // Focus the input after the parent frame has become visible and received focus.
     focusInput()
   }
-  scope.__taQuickSearchOverlay = { host, url: frameUrl, close, reveal, isClosing: () => closing, dispose, applyAppearance }
-  document.addEventListener('visibilitychange', hidden)
-  window.addEventListener('pagehide', leaving)
-  window.addEventListener('resize', viewportChanged)
-  themeMedia?.addEventListener?.('change', themeChanged)
-  if (typeof chrome !== 'undefined') chrome.storage?.onChanged?.addListener(settingsChanged)
   try {
-    // The top layer covers page headers and full-screen app shells without changing page styles.
-    dialog.showModal()
-    glass = scope.__taCreateSearchGlass(dialog, preparedAppearance as QuickSearchAppearance)
-    return { state: 'open' }
-  } catch {
-    close(true)
-    return { state: 'unavailable' }
+    document.documentElement.append(host)
+    applyAppearance(appearance)
+    scope.__taQuickSearchOverlay = { host, url: frameUrl, close, reveal, isClosing: () => closing, dispose, applyAppearance }
+    document.addEventListener('visibilitychange', hidden)
+    window.addEventListener('pagehide', leaving)
+    window.addEventListener('resize', viewportChanged)
+    themeMedia?.addEventListener?.('change', themeChanged)
+  } catch (error) {
+    try { dispose() } catch { host.remove() }
+    return failed('overlay-mount', error)
   }
+  try { chrome.storage?.onChanged?.addListener(settingsChanged) } catch { /* Settings changes are optional here. */ }
+  return { state: 'open' }
 }

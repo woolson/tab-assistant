@@ -6,10 +6,13 @@ export const QUICK_SEARCH_PAGE = 'quick-search.html'
 export const QUICK_SEARCH_LOAD = 'ta:quick-search-load'
 export const QUICK_SEARCH_HISTORY = 'ta:quick-search-history'
 export const QUICK_SEARCH_OPEN = 'ta:quick-search-open'
+export const QUICK_SEARCH_WEB_SEARCH = 'ta:quick-search-web-search'
 export const QUICK_SEARCH_TOGGLE = 'ta:quick-search-toggle'
 export const QUICK_SEARCH_CLOSE = 'ta:quick-search-close'
 export const QUICK_SEARCH_READY = 'ta:quick-search-ready'
 export const QUICK_SEARCH_FOCUS = 'ta:quick-search-focus'
+export const QUICK_SEARCH_FALLBACK_ERROR = 'ta:quick-search-fallback-error'
+export const QUICK_SEARCH_FRAME_READY_TIMEOUT = 2000
 export const QUICK_SEARCH_SIZE_KEY = 'TA_QUICK_SEARCH_SIZE'
 export interface QuickSearchSize { width: number; height: number }
 
@@ -24,6 +27,17 @@ export type QuickSearchFallbackReason = 'restricted-page' | 'no-active-tab' | 'p
 
 export function quickSearchFallbackReason(value: string | null): QuickSearchFallbackReason | undefined {
   return ['restricted-page', 'no-active-tab', 'permission-denied', 'injection-failed', 'frame-timeout'].includes(value || '') ? value as QuickSearchFallbackReason : undefined
+}
+
+const QUICK_SEARCH_FALLBACK_DETAILS = [
+  'active-tab-missing', 'page-url-missing', 'unsupported-page', 'site-access-blocked', 'site-policy-blocked', 'session-setup',
+  'script-injection', 'mount-result-missing', 'document-root-missing', 'modal-unsupported', 'overlay-mount',
+  'frame-ready-timeout', 'overlay-detached', 'overlay-reveal', 'reveal-result-missing',
+] as const
+export type QuickSearchFallbackDetail = typeof QUICK_SEARCH_FALLBACK_DETAILS[number]
+
+export function quickSearchFallbackDetail(value: string | null): QuickSearchFallbackDetail | undefined {
+  return QUICK_SEARCH_FALLBACK_DETAILS.find(detail => detail === value)
 }
 
 export interface QuickSearchItem {
@@ -51,7 +65,8 @@ export interface QuickSearchSnapshot {
 export interface QuickSearchHistory { items: QuickSearchItem[]; available: boolean }
 export type QuickSearchFilter = 'all' | QuickSearchItem['kind']
 export const QUICK_SEARCH_FILTERS: readonly QuickSearchFilter[] = ['all', 'tab', 'bookmark', 'history']
-export type QuickSearchResponse = { ok: true; snapshot?: QuickSearchSnapshot; history?: QuickSearchHistory } | { ok: false; error: 'unavailable' | 'not-found' | 'unsupported-url' }
+export const QUICK_SEARCH_NUMBER_LIMIT = 9
+export type QuickSearchResponse = { ok: true; snapshot?: QuickSearchSnapshot; history?: QuickSearchHistory; fallbackError?: string } | { ok: false; error: 'unavailable' | 'not-found' | 'unsupported-url' }
 export interface PreparedQuickSearchItem { item: QuickSearchItem; fields: string[] }
 
 /** URL placeholders are not page titles. Keep recovery scoped to the exact page. */
@@ -150,8 +165,34 @@ export function searchQuickSearch(index: PreparedQuickSearchItem[], query: strin
     || a.item.title.localeCompare(b.item.title)).slice(0, Math.max(0, limit)).map(entry => entry.item)
 }
 
-export function quickSearchKey(key: string, composing: boolean, index: number, count: number, filter: QuickSearchFilter = 'all'): { select?: number; open?: boolean; close?: boolean; filter?: QuickSearchFilter } {
+export interface QuickSearchKeyModifiers { metaKey?: boolean; ctrlKey?: boolean; altKey?: boolean; shiftKey?: boolean }
+
+export function quickSearchNumberModifier(modifiers: QuickSearchKeyModifiers): boolean {
+  return !!modifiers.metaKey && !modifiers.ctrlKey && !modifiers.altKey && !modifiers.shiftKey
+}
+
+/** A clipped icon must not consume a shortcut whose number cannot be read. */
+export function quickSearchVisibleNumberIndices(icons: readonly { top: number; bottom: number }[], top: number, bottom: number): number[] {
+  if (bottom <= top) return []
+  const indices: number[] = []
+  for (let index = 0; index < icons.length && indices.length < QUICK_SEARCH_NUMBER_LIMIT; index++) {
+    const icon = icons[index]
+    if (icon.bottom > icon.top && icon.top >= top && icon.bottom <= bottom) indices.push(index)
+  }
+  return indices
+}
+
+export function quickSearchKey(key: string, composing: boolean, index: number, count: number, filter: QuickSearchFilter = 'all', modifiers: QuickSearchKeyModifiers = {}, numberIndices?: readonly number[]): { select?: number; open?: boolean; openIndex?: number; consume?: boolean; search?: boolean; close?: boolean; filter?: QuickSearchFilter } {
   if (composing) return {}
+  if (quickSearchNumberModifier(modifiers) && /^[1-9]$/.test(key)) {
+    const position = Number(key) - 1
+    const target = numberIndices ? numberIndices[position] : position
+    // An unavailable number must not fall through to the browser's tab-switch shortcut.
+    return target !== undefined && target >= 0 && target < count ? { openIndex: target } : { consume: true }
+  }
+  if (key === 'Enter' && (modifiers.metaKey || modifiers.ctrlKey)) {
+    return modifiers.altKey || modifiers.shiftKey || modifiers.metaKey && modifiers.ctrlKey ? {} : { search: true }
+  }
   if (key === 'Escape') return { close: true }
   if (key === 'ArrowLeft' || key === 'ArrowRight') {
     const next = (QUICK_SEARCH_FILTERS.indexOf(filter) + (key === 'ArrowRight' ? 1 : -1) + QUICK_SEARCH_FILTERS.length) % QUICK_SEARCH_FILTERS.length

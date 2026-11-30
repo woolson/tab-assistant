@@ -12,6 +12,7 @@ const ASSET_PATH = process.env.ASSET_PATH || '/';
 const entry = process.env.ENTRY || '';
 
 var alias = {
+  'onnxruntime-web$': path.resolve(__dirname, 'node_modules/onnxruntime-web/dist/ort.wasm.min.mjs'),
   'react-dom': '@hot-loader/react-dom',
   '@': path.resolve('./src'),
   'react/jsx-runtime': 'react/jsx-runtime.js'
@@ -24,6 +25,7 @@ var fileExtensions = [
   'jpg',
   'jpeg',
   'png',
+  'webp',
   'gif',
   'eot',
   'otf',
@@ -43,8 +45,11 @@ const ALL_ENTRY = {
   popup: path.join(__dirname, 'src', 'pages', 'Popup', 'bootstrap.ts'),
   background: path.join(__dirname, 'src', 'pages', 'Background', 'index.ts'),
   contentScript: path.join(__dirname, 'src', 'pages', 'ContentScript', 'index.ts'),
+  pageIndexContent: path.join(__dirname, 'src', 'pages', 'ContentScript', 'pageIndex.ts'),
   quickSearch: path.join(__dirname, 'src', 'pages', 'QuickSearch', 'index.tsx'),
   glassRuntime: path.join(__dirname, 'src', 'pages', 'ContentScript', 'glassRuntime.ts'),
+  semanticOffscreen: path.join(__dirname, 'src', 'pages', 'Semantic', 'offscreen.ts'),
+  semanticWorker: { import: path.join(__dirname, 'src', 'pages', 'Semantic', 'worker.ts'), chunkLoading: 'import-scripts' },
   // contentScript: path.join(__dirname, 'src', 'pages', 'Content', 'index.ts'),
   // devtools: path.join(__dirname, 'src', 'pages', 'Devtools', 'index.ts'),
   // panel: path.join(__dirname, 'src', 'pages', 'Panel', 'index.tsx'),
@@ -54,14 +59,16 @@ var options = {
   mode: process.env.NODE_ENV || 'development',
   entry: entry ? { [entry]: ALL_ENTRY[entry] } : ALL_ENTRY,
   chromeExtensionBoilerplate: {
-    notHotReload: ['background', 'contentScript', 'devtools'],
+    notHotReload: ['background', 'contentScript', 'pageIndexContent', 'devtools', 'semanticWorker', 'semanticOffscreen'],
   },
   output: {
     filename: '[name].bundle.js',
     path: path.resolve(__dirname, 'build'),
     clean: true,
     publicPath: ASSET_PATH,
+    globalObject: 'globalThis',
   },
+  experiments: { asyncWebAssembly: true },
   module: {
     rules: [
       { test: /\.css$/, resourceQuery: /raw/, type: 'asset/source' },
@@ -126,10 +133,24 @@ var options = {
   plugins: [
     new CleanWebpackPlugin({ verbose: false }),
     new webpack.ProgressPlugin(),
+    // Ant Design's observer delivers popup layout updates in an animation frame.
+    new webpack.NormalModuleReplacementPlugin(/^resize-observer-polyfill$/, resource => {
+      if (/[\\/]rc-resize-observer[\\/]/.test(resource.context)) {
+        resource.request = path.resolve(__dirname, 'src/pages/Popup/frameResizeObserver.ts');
+      }
+    }),
     // expose and write the allowed env vars on the compiled bundle
     new webpack.EnvironmentPlugin(['NODE_ENV']),
     new CopyWebpackPlugin({
       patterns: [
+        {
+          from: 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.mjs',
+          to: 'semantic-runtime/[name].[ext]',
+          noErrorOnMissing: false,
+        },
+        { from: 'node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.wasm', to: 'semantic-runtime/[name].[ext]' },
+        { from: 'node_modules/@huggingface/transformers/LICENSE', to: 'third-party-licenses/transformers.txt' },
+        { from: 'src/pages/Semantic/onnxruntime-LICENSE.txt', to: 'third-party-licenses/onnxruntime.txt' },
         {
           from: 'src/common/glass/vendor/LICENSE',
           to: 'third-party-licenses/nordify-liquid-glass.txt',
@@ -219,6 +240,13 @@ var options = {
       template: path.join(__dirname, 'src', 'pages', 'QuickSearch', 'index.html'),
       filename: 'quick-search.html',
       chunks: ['quickSearch'],
+      cache: false,
+    }),
+    new HtmlWebpackPlugin({
+      template: path.join(__dirname, 'src', 'pages', 'Semantic', 'offscreen.html'),
+      filename: 'semantic-offscreen.html',
+      chunks: ['semanticOffscreen'],
+      hash: true,
       cache: false,
     }),
     // new HtmlWebpackPlugin({

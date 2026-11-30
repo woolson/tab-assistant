@@ -5,12 +5,15 @@ import { RECORD_AI_TOKEN_USAGE_MESSAGE, installAiTokenUsageRecorder, readAiToken
 import { recordAiTokenUsage } from "./aiTokenUsage"
 import { createPageContextCache, readPageContext } from './pageContext'
 import { setupQuickSearch } from './quickSearch'
+import { setupUpdateNotice } from './updateNotice'
 import { isQuickSearchUrl } from '../../common/quickSearch'
+import { createGroupingRuleMatcher, isGroupingRuleEnabled, orderGroupingRules, ruleUsesTabTitle } from '../../common/groupingRules'
+import { OPEN_TAB_GROUP_RULE, SAVE_TAB_GROUP_RULE, type SavedTabGroupResult } from '../../common/savedTabGroups'
 /**
  * Features
  * 1. 分组排序 ✅
  * 2. 兜底使用按域名分组，支持配置域名别名 ✅
- * 3. 允许分组快照，并在启动时提醒是否恢复
+ * 3. 保存分组，供用户按需重新打开
  * 
  * 配置页面
  * 1. 规则管理
@@ -19,6 +22,7 @@ import { isQuickSearchUrl } from '../../common/quickSearch'
  */
 
 import { EventNameEnum, StorageKeyEnum } from "../../common/const"
+import { FEATURE_FLAGS } from "../../common/features"
 import { queryClickSourcePermission } from "../../common/permissions"
 import { AI_MANUAL_EDIT_COOLDOWN_MS, scheduleTabReevaluation, forgetTabReevaluation, continueNewTabForAiGrouping, watchNewTabForAiGrouping } from "./aiAutoGroup"
 import { CLEAR_AI_DECISION_LOG_MESSAGE, clearAiDecisionLog, recordAiDecision } from "./aiDecisionLog"
@@ -36,13 +40,16 @@ import {
 import { Logger } from "./helpers"
 import { readSearchIntent } from "./searchIntent"
 import { forgetNavigationLink, rememberNavigationLink } from "./navigationLink"
-import { MatchTypeEnum, NameMap, RuleItem, Groups, TabAssistantConfig } from "./types"
+import { SavedTabGroups } from './savedTabGroups'
+import type { NameMap, RuleItem, Groups, TabAssistantConfig } from "./types"
 import { cloneDeep, remove } from 'lodash-es'
 
 const LOCAL_FILE_GROUP_TITLES: Record<NonNullable<TabAssistantConfig['setting']['language']>, string> = {
   'zh-CN': '本地文件',
   'en-US': 'Local file',
 }
+const APPLIED_GROUPING_RULES_KEY = 'TA_APPLIED_GROUPING_RULES'
+const savedTabGroups = new SavedTabGroups()
 
 /** 标签助理类 */
 class TabAssistant {
@@ -54,8 +61,9 @@ class TabAssistant {
   /** 域名名称映射 */
   domainMap: NameMap = {}
 
-  /** 规则组 */
-  rules: RuleItem[] = []
+  /** 启用的规则 */
+  private readonly activeRules: RuleItem[]
+  private readonly configuredRules: RuleItem[]
 
   /** 设置 */
   setting: TabAssistantConfig['setting'] = {
@@ -66,6 +74,11 @@ class TabAssistant {
   }
 
   private readonly aiApi: AiApiConfig
+  private readonly preserveExistingAiGroups: boolean
+  private readonly matchGroupingRule: ReturnType<typeof createGroupingRuleMatcher>
+  private readonly hasTitleRules: boolean
+  private readonly titleRuleTabs = new Set<number>()
+  private ruleGroupingQueue = Promise.resolve()
   private disposed = false
   /** 扩展自己正在改分组时，忽略随之而来的移动事件，避免把它们当成用户操作。 */
   private browserMutationDepth = 0
@@ -88,10 +101,15 @@ class TabAssistant {
   constructor(config: TabAssistantConfig) {
     Logger.log('初始化_扩展配置', { rules: config.rules, setting: config.setting })
     this.aiApi = normalizeAiApiConfig(config.aiApi)
+    this.preserveExistingAiGroups = !FEATURE_FLAGS.aiGrouping && config.setting?.aiAutoGroupEnabled === true
 
-    this.rules = config.rules || []
+    this.configuredRules = config.rules || []
+    this.activeRules = this.configuredRules.filter(isGroupingRuleEnabled)
+    this.matchGroupingRule = createGroupingRuleMatcher(this.activeRules)
+    this.hasTitleRules = this.activeRules.some(ruleUsesTabTitle)
     if (config.domainMap) this.domainMap = config.domainMap
     this.setting = Object.assign(this.setting, config.setting || {})
+    if (!FEATURE_FLAGS.aiGrouping) this.setting.aiAutoGroupEnabled = false
 
     Logger.log('初始化_分组信息', cloneDeep(this.groups))
 
@@ -112,13 +130,28 @@ class TabAssistant {
 
   /** 主程序 */
   async bootstrap() {
+    await savedTabGroups.load()
     const windows = await chrome.windows.getAll()
     if (!windows.length) return
 
-    await Promise.all(windows.map(async window => {
+    const storedRules = this.preserveExistingAiGroups
+      ? await chrome.storage.session.get(APPLIED_GROUPING_RULES_KEY).catch(error => {
+        Logger.log('读取已应用的分组规则失败', error)
+        return undefined
+      })
+      : undefined
+    const previousRules = storedRules?.[APPLIED_GROUPING_RULES_KEY]
+    // 升级后尚无上次应用记录，仍可用已停用规则识别其原来的标签。
+    const previousMatcher = this.preserveExistingAiGroups
+      ? createGroupingRuleMatcher(Array.isArray(previousRules)
+        ? previousRules
+        : this.configuredRules.map(rule => ({ ...rule, enabled: true })))
+      : undefined
+
+    const results = await Promise.allSettled(windows.map(async window => {
       if (!window.id) return
-      this.groups[window.id] = this.rules.reduce((prev, rule) => {
-        prev[rule.groupTitle] = {
+      this.groups[window.id] = orderGroupingRules(this.activeRules).reduce((prev, rule) => {
+        prev[rule.groupTitle] ??= {
           title: rule.groupTitle,
           color: rule.groupColor,
           index: rule.sortIndex,
@@ -126,7 +159,7 @@ class TabAssistant {
           windowId: window.id
         }
         return prev
-      }, {} as Groups)
+      }, Object.create(null) as Groups)
 
       /** 当前已存在的分组 */
       const existGroups = await chrome.tabGroups.query({ windowId: window.id })
@@ -134,6 +167,7 @@ class TabAssistant {
       const currentWindowGroups = this.getGroupsByWindowId({ windowId: window.id })
       existGroups.forEach(group => {
         this.groupTitles.set(group.id, group.title)
+        if (savedTabGroups.has(group.id)) return
         if (!group.title) return;
         // 如果已经有同名的分组，直接复用该分组
         const ruleGroup = currentWindowGroups[group.title]
@@ -162,54 +196,64 @@ class TabAssistant {
         .map(tab => [tab.id, tab]))
       Logger.log('tabs', tabs)
 
-      /**
-       * AI 开启时，启动整理不再把已经在分组里、且没有命中规则的标签拉回域名分组，
-       * 否则 Service Worker 每次唤醒都会拆掉模型刚放好的分组。
-       */
+      /** 继续保留 AI 分组，曾由规则分组的标签按当前规则重新判断。 */
       tabs.forEach(tab => {
         // 唤醒 Worker 的新标签由 onCreated 处理，不能被启动整理抢先按域名分组。
         if (tab.id !== undefined && pendingCreatedTabIds.has(tab.id)) return
-        if (this.shouldKeepCurrentGroup(tab)) {
+        if (savedTabGroups.has(tab.groupId)) return
+        if (this.shouldKeepCurrentGroup(tab, previousMatcher)) {
           this.rememberTabInItsCurrentGroup(tab)
           return
         }
         this.addTabToGroup(tab, false)
       })
 
-      /** 当前窗口排序后的分组 */
-      const currentWindowSortedGroups = this.getSortedGroups(window.id)
-      /** 根据分组进行创建分组，并移到分组里面 */
-      for (const groupInfo of currentWindowSortedGroups) {
+      const groupsToArrange = this.getSortedGroups(window.id).filter(group => group.tabIds?.size)
+      for (const groupInfo of groupsToArrange) {
         let groupId = groupInfo.id
-        if (groupInfo.tabIds?.size) {
-          Logger.log('初始化标签分组', groupInfo.title, groupInfo.index)
-          // 获取Tab所属group
-          if (groupId !== undefined) {
-            const hasUngroupedTab = Array.from(groupInfo.tabIds)
-              .some(tabId => tabsById.get(tabId)?.groupId !== groupId)
-            if (hasUngroupedTab) {
-              groupId = await this.groupTabsInWindow({
-                groupId,
-                tabIds: Array.from(groupInfo.tabIds),
-                windowId: window.id
-              })
-            }
-          } else {
-            groupId = await this.groupTabsInWindow({
-              tabIds: Array.from(groupInfo.tabIds),
-              windowId: window.id
-            })
-          }
-          currentWindowGroups[groupInfo.title as string].id = groupId
-          await this.updateGroupSafely(groupId, { title: groupInfo.title, color: groupInfo.color })
-          await this.moveGroupSafely(groupId, this.getGroupIndex({
-            sortIndex: groupInfo.index,
-            groupTitle: groupInfo.title || '',
+        const tabIds = Array.from(groupInfo.tabIds)
+        if (groupId === undefined || tabIds.some(tabId => tabsById.get(tabId)?.groupId !== groupId)) {
+          groupId = await this.groupTabsInWindow({
+            groupId,
+            tabIds,
             windowId: window.id
-          }), window.id)
+          })
         }
+        groupInfo.id = groupId
+        await this.updateGroupSafely(groupId, { title: groupInfo.title, color: groupInfo.color })
       }
+      await this.moveGroupsInOrder(window.id, groupsToArrange)
     }))
+    const failed = results.find(result => result.status === 'rejected')
+    if (failed?.status === 'rejected') throw failed.reason
+
+    if (this.preserveExistingAiGroups) {
+      await chrome.storage.session.set({ [APPLIED_GROUPING_RULES_KEY]: this.activeRules })
+        .catch(error => Logger.log('保存已应用的分组规则失败', error))
+    }
+  }
+
+  private async moveGroupsInOrder(windowId: number, groups: Groups[number][]) {
+    if (!groups.length) return
+    // 等归组结束后读取实际成员，移动索引才会落在分组边界。
+    const groupSizes = new Map<number, number>()
+    const tabs = await chrome.tabs.query({ windowId })
+    for (const { groupId } of tabs) {
+      groupSizes.set(groupId, (groupSizes.get(groupId) ?? 0) + 1)
+    }
+
+    let index = 0
+    for (const { id } of groups) {
+      if (id === undefined) continue
+      const tabCount = groupSizes.get(id)
+      if (!tabCount) continue
+      if (await this.moveGroupSafely(id, index, windowId)) {
+        index += tabCount
+      } else {
+        const group = await chrome.tabGroups.get(id).catch(() => undefined)
+        if (group?.windowId === windowId) throw new Error(`Could not reorder tab group ${id}`)
+      }
+    }
   }
 
   private async writeGroupProperties(groupId: number, props: chrome.tabGroups.UpdateProperties) {
@@ -242,7 +286,7 @@ class TabAssistant {
    * 分组也可能在操作间隙被移除，失败时仅记录日志。
    */
   async moveGroupSafely(groupId: number, index: number, windowId: number) {
-    await this.trackBrowserMutation(async () => {
+    return this.trackBrowserMutation(async () => {
       try {
         let targetIndex = index
         if (index >= 0) {
@@ -250,8 +294,10 @@ class TabAssistant {
           targetIndex = index + pinnedTabs.length
         }
         await chrome.tabGroups.move(groupId, { index: targetIndex })
+        return true
       } catch (error) {
         Logger.log('移动分组失败', groupId, error)
+        return false
       }
     })
   }
@@ -354,20 +400,19 @@ class TabAssistant {
   }
 
   /** 将标签添加到group */
-  addTabToGroup(tabInfo: number, syncToBrowser: boolean): Promise<Groups[number] | undefined>
-  addTabToGroup(tabInfo: chrome.tabs.Tab, syncToBrowser: boolean): Promise<Groups[number] | undefined>
-  async addTabToGroup(tabInfoOrTabId: number | chrome.tabs.Tab, syncToBrowser = false) {
-    let tabInfo: chrome.tabs.Tab = typeof tabInfoOrTabId === 'number'
-      ? await chrome.tabs.get(tabInfoOrTabId)
-      : tabInfoOrTabId
+  async addTabToGroup(tabInfo: chrome.tabs.Tab, syncToBrowser: boolean, titleOnly = false) {
     // 固定标签不参与分组：加入分组会使其被取消固定
     if (!tabInfo.url || !tabInfo.id || tabInfo.pinned || isQuickSearchUrl(tabInfo.url)) return;
+    if (savedTabGroups.has(tabInfo.groupId)) return
     // AI 模式只有显式规则和本地文件使用这条路径，任何更新都不能按域名兜底。
-    if (this.setting.aiAutoGroupEnabled && !this.shouldUseExistingGrouping(tabInfo.url)) return
+    if (this.setting.aiAutoGroupEnabled && !this.shouldUseExistingGrouping(tabInfo.url, tabInfo)) return
+
+    const target = this.getGroupTitleByUrl(tabInfo.url, tabInfo.title)
+    const { groupTitle, groupColor, sortIndex } = target
+    const usesTitle = 'matchType' in target && ruleUsesTabTitle(target)
+    if (titleOnly && (this.hasManualTabHold(tabInfo.id) || (!usesTitle && !this.titleRuleTabs.has(tabInfo.id)))) return
 
     this.removeTabFromGroups(tabInfo.id, tabInfo.windowId)
-
-    const { groupTitle, groupColor, sortIndex } = this.getGroupTitleByUrl(tabInfo.url)
     const groupInfo = this.getGroupByWindowIdAndTitle({
       windowId: tabInfo.windowId,
       groupTitle
@@ -378,7 +423,7 @@ class TabAssistant {
       Logger.log('添加Tab到分组，匹配到分组')
       groupInfo.tabIds.add(tabInfo.id)
 
-      if (syncToBrowser) {
+      if (syncToBrowser && (groupInfo.id !== tabInfo.groupId || !isGroupedId(tabInfo.groupId))) {
         const previousGroupId = groupInfo.id
         const groupId = await this.groupTabsInWindow({
           groupId: groupInfo.id,
@@ -430,14 +475,17 @@ class TabAssistant {
         }), tabInfo.windowId)
       }
     }
+    if (usesTitle) this.titleRuleTabs.add(tabInfo.id)
+    else this.titleRuleTabs.delete(tabInfo.id)
     return groupInfo
   }
 
   /**
    * 根据URL获取所在分组名称，默认使用域名
    */
-  getGroupTitleByUrl(url: string) {
-    const { host, protocol } = new URL(url)
+  getGroupTitleByUrl(url: string, tabTitle?: string) {
+    const address = new URL(url)
+    const { host, protocol } = address
 
     if (protocol === 'file:') {
       return {
@@ -447,7 +495,7 @@ class TabAssistant {
       }
     }
 
-    const rule = this.findMatchedRule(url, host)
+    const rule = this.matchGroupingRule(url, address, tabTitle)
     if (rule) return rule
 
     let title = this.domainMap[host] || host
@@ -466,14 +514,14 @@ class TabAssistant {
   }
 
   async canRenameTaskGroup(groupId: number) {
-    if (this.disposed || !this.setting.aiAutoGroupEnabled || this.manuallyNamedGroups.has(groupId)) return false
+    if (this.disposed || !this.setting.aiAutoGroupEnabled || this.manuallyNamedGroups.has(groupId) || savedTabGroups.has(groupId)) return false
     const group = await chrome.tabGroups.get(groupId)
     const key = `TA_AI_MANUAL_TITLE_${groupId}`
     const saved = await chrome.storage.local.get(key)
     if (saved[key] !== undefined && saved[key] === group.title) return false
-    if (this.rules.some(rule => rule.groupTitle === group.title)) return false
+    if (this.activeRules.some(rule => rule.groupTitle === group.title)) return false
     const tabs = await chrome.tabs.query({ groupId })
-    return tabs.length > 0 && tabs.every(tab => !tab.pinned && tab.id !== undefined && !this.hasManualTabHold(tab.id) && !this.shouldUseExistingGrouping(readRealUrl(tab) || ''))
+    return tabs.length > 0 && tabs.every(tab => !tab.pinned && tab.id !== undefined && !this.hasManualTabHold(tab.id) && !this.shouldUseExistingGrouping(readRealUrl(tab) || '', tab))
   }
 
   async renameTaskGroup(groupId: number, expectedTitle: string, title: string, expectedTab?: chrome.tabs.Tab) {
@@ -493,8 +541,8 @@ class TabAssistant {
   canReevaluateGroupedTab(tab: chrome.tabs.Tab) {
     const url = readRealUrl(tab)
     return !this.disposed && this.setting.aiAutoGroupEnabled === true && tab.id !== undefined &&
-      !tab.pinned && isGroupedId(tab.groupId) && !this.hasManualTabHold(tab.id) &&
-      Boolean(url && /^https?:\/\//i.test(url) && !this.shouldUseExistingGrouping(url))
+      !tab.pinned && isGroupedId(tab.groupId) && !savedTabGroups.has(tab.groupId) && !this.hasManualTabHold(tab.id) &&
+      Boolean(url && /^https?:\/\//i.test(url) && !this.shouldUseExistingGrouping(url, tab))
   }
 
   async onPageContentChanged(tabId: number, url: string, signature: string) {
@@ -543,30 +591,15 @@ class TabAssistant {
   }
 
   /** 规则和本地文件分组仍然优先于模型判断。 */
-  shouldUseExistingGrouping(url: string) {
+  shouldUseExistingGrouping(url: string, tab?: Pick<chrome.tabs.Tab, 'url' | 'title'>) {
     try {
       const parsed = new URL(url)
       if (parsed.protocol === 'file:') return true
-      return Boolean(this.findMatchedRule(url, parsed.host))
+      return Boolean(this.matchGroupingRule(url, parsed, tab?.url === url ? tab.title : undefined))
     } catch (error) {
       Logger.log('判断已有分组规则失败', url, error)
       return false
     }
-  }
-
-  findMatchedRule(url: string, host = new URL(url).host) {
-    const rules = this.rules.slice(0).sort((a, b) => b.priority - a.priority)
-    Logger.log('sorted rules', rules)
-
-    for (const rule of rules) {
-      if (rule.matchType === MatchTypeEnum.Domain && host === rule.matchContent) {
-        return rule
-      } else if (rule.matchType === MatchTypeEnum.RegExp) {
-        const reg = new RegExp(rule.matchContent)
-        if (reg.test(url)) return rule
-      }
-    }
-    return undefined
   }
 
   isDisposed() {
@@ -613,15 +646,18 @@ class TabAssistant {
 
   async groupTabWithExistingRules(tab: chrome.tabs.Tab, expectedGroupId?: number) {
     if (!tab.id) return
-    const latest = await this.readMovableTab(tab.id, expectedGroupId === undefined ? undefined : { ...tab, groupId: expectedGroupId })
-    if (!latest) return
-    const url = readRealUrl(latest)
-    if (!url) return
-    await this.addTabToGroup({ ...latest, url }, true)
+    const id = tab.id
+    await this.runRuleGrouping(async () => {
+      const latest = await this.readMovableTab(id, expectedGroupId === undefined ? undefined : { ...tab, groupId: expectedGroupId })
+      const url = latest && readRealUrl(latest)
+      if (latest && url) {
+        await this.addTabToGroup({ ...latest, url, title: latest.url === url ? latest.title : undefined }, true)
+      }
+    })
   }
 
   async joinTabToGroup(tab: chrome.tabs.Tab, groupId: number, expectedGroupId?: number) {
-    if (!tab.id || !Number.isInteger(groupId) || groupId === chrome.tabGroups.TAB_GROUP_ID_NONE) return false
+    if (!tab.id || !Number.isInteger(groupId) || groupId === chrome.tabGroups.TAB_GROUP_ID_NONE || savedTabGroups.has(groupId)) return false
     const guard = expectedGroupId === undefined ? undefined : { ...tab, groupId: expectedGroupId }
     const latest = await this.readMovableTab(tab.id, guard)
     if (!latest?.id) return false
@@ -663,7 +699,7 @@ class TabAssistant {
     if (!latest?.id) return false
 
     const groups = await chrome.tabGroups.query({ windowId: latest.windowId })
-    const sameTitle = groups.find(group => (group.title || '').trim().toLowerCase() === title.toLowerCase())
+    const sameTitle = groups.find(group => !savedTabGroups.has(group.id) && (group.title || '').trim().toLowerCase() === title.toLowerCase())
     if (sameTitle) {
       return this.joinTabToGroup(tab, sameTitle.id, expectedGroupId)
     }
@@ -734,6 +770,7 @@ class TabAssistant {
   async onTabCreated(tab: chrome.tabs.Tab) {
     if (isQuickSearchUrl(tab.url || tab.pendingUrl)) return
     if (tab.id !== undefined && !this.tabGroupIds.has(tab.id)) this.tabGroupIds.set(tab.id, tab.groupId ?? -1)
+    if (savedTabGroups.has(tab.id === undefined ? tab.groupId : this.tabGroupIds.get(tab.id))) return
     if (tab.id && this.setting.aiAutoGroupEnabled && !tab.pinned) {
       if (typeof tab.groupId === 'number' && tab.groupId !== chrome.tabGroups.TAB_GROUP_ID_NONE) {
         Logger.log('新标签已在分组中，保持不动', tab.id)
@@ -751,11 +788,24 @@ class TabAssistant {
       return
     }
 
-    if (tab.id) {
+    const id = tab.id
+    if (id) {
       Logger.log('创建标签后添加到分组', tab.url)
-      await this.addTabToGroup(tab, true)
-        .catch(error => Logger.log('创建标签加入分组失败', tab.id, error))
+      await this.runRuleGrouping(async () => {
+        const currentTab = this.activeRules.length ? await chrome.tabs.get(id) : tab
+        await this.addTabToGroup(currentTab, true)
+      }).catch(error => Logger.log('创建标签加入分组失败', id, error))
     }
+  }
+
+  /** 同一批页面变化依次入组，确保后到的匹配复用已经创建的分组。 */
+  private runRuleGrouping(task: () => Promise<void>) {
+    if (!this.activeRules.length) return task()
+    const next = this.ruleGroupingQueue.then(() => {
+      if (!this.disposed) return task()
+    })
+    this.ruleGroupingQueue = next.catch(() => {})
+    return next
   }
 
   /**
@@ -783,10 +833,10 @@ class TabAssistant {
     if (this.setting.aiAutoGroupEnabled) {
       if (!changeInfo.status && changeInfo.title === undefined && !changeInfo.url) return
       const tab = await chrome.tabs.get(tabId).catch(() => undefined)
-      if (!tab) return
+      if (!tab || savedTabGroups.has(tab.groupId)) return
       if (isGroupedId(tab.groupId)) {
         const url = readRealUrl(tab)
-        if (url && this.shouldUseExistingGrouping(url)) await this.groupTabWithExistingRules(tab, tab.groupId)
+        if (url && this.shouldUseExistingGrouping(url, tab)) await this.groupTabWithExistingRules(tab, tab.groupId)
         else {
           this.rememberTabInItsCurrentGroup(tab)
           scheduleTabReevaluation(this, tab)
@@ -798,20 +848,14 @@ class TabAssistant {
       }
       return
     }
-    if (changeInfo.url || changeInfo.status === 'complete') {
-      try {
-        // 标签可能在事件派发后已被关闭（如被自动关闭），获取失败时直接忽略
-        const tabInfo = await chrome.tabs.get(tabId)
-        const currentTab = {
-          ...tabInfo,
-          url: changeInfo.url || tabInfo.url,
-        }
-        Logger.log('对标签添加到分组', currentTab.url)
-        await this.addTabToGroup(currentTab, true)
-      } catch (error) {
-        Logger.log('更新标签加入分组失败', tabId, error)
-      }
-    }
+    const titleOnly = !changeInfo.url && changeInfo.status !== 'complete'
+    if (titleOnly && (!this.hasTitleRules || changeInfo.title === undefined)) return
+
+    await this.runRuleGrouping(async () => {
+      const tab = await chrome.tabs.get(tabId)
+      const url = tab.url || changeInfo.url
+      await this.addTabToGroup({ ...tab, url, title: tab.url === url ? tab.title : undefined }, true, titleOnly)
+    }).catch(error => Logger.log('更新标签加入分组失败', tabId, error))
   }
 
   /** 标签重新分组前，先从旧分组缓存中移除 */
@@ -828,6 +872,7 @@ class TabAssistant {
   async onTabRemoved(tabId: number, removeInfo: chrome.tabs.TabRemoveInfo) {
     this.fullRegroupPageContext?.invalidate(tabId)
     this.tabGroupIds.delete(tabId)
+    this.titleRuleTabs.delete(tabId)
     forgetGroupingPreferenceTab(tabId)
     forgetTabReevaluation(this, tabId)
     this.aiDecisionStarted.delete(tabId)
@@ -847,13 +892,14 @@ class TabAssistant {
 
   /** 分组移除时更新数据 */
   onGroupRemoved(group: chrome.tabGroups.TabGroup) {
+    savedTabGroups.forget(group.id)
     this.groupTitles.delete(group.id)
     this.manuallyNamedGroups.delete(group.id)
     this.automatedGroupTitles.delete(group.id)
     void chrome.storage.local.remove?.(`TA_AI_MANUAL_TITLE_${group.id}`)?.catch(() => {})
     const groupInfo = this.groups[group.windowId]?.[group.title || '']
     Logger.log('onGroupRemove', groupInfo)
-    if (groupInfo?.id !== undefined && groupInfo.tabIds) {
+    if (groupInfo?.id === group.id && groupInfo.tabIds) {
       groupInfo.id = undefined
       groupInfo.tabIds.clear()
     }
@@ -875,9 +921,18 @@ class TabAssistant {
     }
   }
 
-  private shouldKeepCurrentGroup(tab: chrome.tabs.Tab) {
-    if (!this.setting.aiAutoGroupEnabled || !tab.url) return false
-    return !this.shouldUseExistingGrouping(tab.url)
+  private shouldKeepCurrentGroup(tab: chrome.tabs.Tab, previousMatcher?: ReturnType<typeof createGroupingRuleMatcher>) {
+    const preserveGroupedTab = this.preserveExistingAiGroups && isGroupedId(tab.groupId)
+    if (!tab.url || (!this.setting.aiAutoGroupEnabled && !preserveGroupedTab)) return false
+    if (this.shouldUseExistingGrouping(tab.url, tab)) return false
+    if (!previousMatcher) return true
+
+    try {
+      const previous = previousMatcher(tab.url, new URL(tab.url), tab.title)
+      return !previous || previous.groupTitle !== this.groupTitles.get(tab.groupId)
+    } catch {
+      return true
+    }
   }
 
   /** 启动时只记住标签当前所在分组，不再按域名把它搬走。 */
@@ -896,7 +951,7 @@ class TabAssistant {
     if (this.disposed || this.hasManualTabHold(tabId)) return undefined
     try {
       const latest = await chrome.tabs.get(tabId)
-      if (this.disposed || latest.pinned || !latest.id || this.hasManualTabHold(latest.id)) return undefined
+      if (this.disposed || latest.pinned || !latest.id || savedTabGroups.has(latest.groupId) || this.hasManualTabHold(latest.id)) return undefined
       if (expected) {
         if (latest.groupId !== expected.groupId || latest.windowId !== expected.windowId ||
           readRealUrl(latest) !== readRealUrl(expected) || latest.title !== expected.title) return undefined
@@ -938,13 +993,15 @@ class TabAssistant {
   noteTabGroupChange(tabId: number, groupId: number, tab?: chrome.tabs.Tab, wokeFromEvent = false) {
     const previous = this.tabGroupIds.get(tabId)
     this.tabGroupIds.set(tabId, groupId)
-    if (this.disposed || !this.setting.aiAutoGroupEnabled || previous === groupId && !wokeFromEvent) return
+    if (this.disposed || (!this.setting.aiAutoGroupEnabled && !this.hasTitleRules) || (previous === groupId && !wokeFromEvent)) return
     const fromTitle = previous !== undefined && previous !== -1 ? this.groupTitles.get(previous) : undefined
     const manual = () => {
       if (this.disposed) return
       this.manualHoldUntil.set(tabId, Date.now() + AI_MANUAL_EDIT_COOLDOWN_MS)
-      forgetTabReevaluation(this, tabId)
-      recordManualGroupingChoice(tabId, groupId, fromTitle, tab)
+      if (this.setting.aiAutoGroupEnabled) {
+        forgetTabReevaluation(this, tabId)
+        recordManualGroupingChoice(tabId, groupId, fromTitle, tab)
+      }
     }
     if (!consumeAutomaticGroupChange(tabId, groupId, manual)) manual()
   }
@@ -994,7 +1051,7 @@ class TabAssistant {
    */
   getGroupsByWindowId(params: { windowId: number }) {
     if (!this.groups[params.windowId]) {
-      this.groups[params.windowId] = {}
+      this.groups[params.windowId] = Object.create(null)
     }
     return this.groups[params.windowId]
   }
@@ -1002,13 +1059,27 @@ class TabAssistant {
    * 获取分组信息
    */
   getGroupByWindowIdAndTitle(params: { windowId: number; groupTitle: string }) {
-    if (!this.groups[params.windowId]) {
-      this.groups[params.windowId] = {}
+    const groups = this.getGroupsByWindowId(params)
+    return groups[params.groupTitle] ??= {} as Groups[number]
+  }
+
+  async saveTabGroupRule(groupId: number) {
+    const saved = await savedTabGroups.save(groupId)
+    if (saved) {
+      for (const groups of Object.values(this.groups)) {
+        const entry = Object.entries(groups).find(([, group]) => group.id === groupId)
+        if (entry) delete groups[entry[0]]
+      }
     }
-    if (!this.groups[params.windowId][params.groupTitle]) {
-      this.groups[params.windowId][params.groupTitle] = {} as Groups[number]
+    return saved
+  }
+
+  async openTabGroupRule(ruleId: string, windowId: number) {
+    const opened = await this.trackBrowserMutation(() => savedTabGroups.open(ruleId, windowId))
+    if (opened) {
+      for (const id of opened.tabIds) this.tabGroupIds.set(id, opened.groupId)
     }
-    return this.groups[params.windowId][params.groupTitle]
+    return opened
   }
 }
 
@@ -1052,22 +1123,6 @@ chrome.tabGroups.onUpdated.addListener(group => assistant?.onGroupUpdated(group)
 chrome.tabGroups.onMoved.addListener(() => assistant?.noteManualGroupReorder())
 chrome.webNavigation?.onCreatedNavigationTarget?.addListener(details => {
   void withAssistant(instance => instance.onCreatedNavigationTarget(details))
-})
-
-chrome.runtime.onInstalled.addListener(details => {
-  if (details.reason === 'install') {
-    void chrome.storage.local.set({ [StorageKeyEnum.SIDE_PANEL_GUIDE_PENDING]: true })
-    return
-  }
-
-  if (details.reason !== 'update') return
-
-  void chrome.storage.local.get(StorageKeyEnum.SIDE_PANEL_GUIDE_PENDING).then(storage => {
-    const guideState = storage[StorageKeyEnum.SIDE_PANEL_GUIDE_PENDING]
-    if (typeof guideState === 'boolean') return
-
-    return chrome.storage.local.set({ [StorageKeyEnum.SIDE_PANEL_GUIDE_PENDING]: true })
-  }).catch(error => Logger.log('记录侧边栏升级引导状态失败', error))
 })
 
 async function configureToolbarEntry(setting?: TabAssistantConfig['setting']) {
@@ -1121,6 +1176,7 @@ function main() {
 
 installAiTokenUsageRecorder(recordAiTokenUsage)
 setupQuickSearch()
+setupUpdateNotice()
 setupAutoClose();
 
 void main();
@@ -1178,6 +1234,32 @@ async function syncClickGestureCapture(enabled: boolean) {
 }
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (message?.type === SAVE_TAB_GROUP_RULE || message?.type === OPEN_TAB_GROUP_RULE) {
+    if (sender.id && sender.id !== chrome.runtime.id) return false
+    if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''))) return false
+
+    // Hold automatic grouping until the new tabs have been put in their saved group.
+    const operation = reloadAssistantTask.then(async (): Promise<SavedTabGroupResult> => {
+      if (!assistant) return { ok: false }
+      if (message.type === SAVE_TAB_GROUP_RULE) {
+        if (!Number.isSafeInteger(message.groupId) || message.groupId < 0) return { ok: false }
+        const saved = await assistant.saveTabGroupRule(message.groupId)
+        return saved ? { ok: true, ...saved } : { ok: false, error: 'empty' }
+      }
+      if (typeof message.ruleId !== 'string' || !Number.isSafeInteger(message.windowId) || message.windowId < 0) {
+        return { ok: false }
+      }
+      const opened = await assistant.openTabGroupRule(message.ruleId, message.windowId)
+      return opened ? { ok: true, count: opened.tabIds.length } : { ok: false, error: 'missing' }
+    }).catch((error): SavedTabGroupResult => {
+      Logger.log('处理保存的分组失败', error)
+      return { ok: false }
+    })
+    reloadAssistantTask = operation.then(() => {})
+    void operation.then(sendResponse)
+    return true
+  }
+
   if (message?.type === RECORD_AI_TOKEN_USAGE_MESSAGE) {
     if (sender.tab || sender.id && sender.id !== chrome.runtime.id) return false
     const event = readAiTokenUsageEvent(message.event)

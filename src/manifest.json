@@ -10,16 +10,16 @@
     "bookmarks",
     "favicon",
     "history",
+    "idle",
+    "offscreen",
     "scripting",
+    "search",
     "sidePanel",
     "tabGroups",
     "storage",
-    "tabs",
-    "webNavigation"
+    "tabs"
   ],
-  "optional_host_permissions": [
-    "<all_urls>"
-  ],
+  "optional_host_permissions": ["https://*/*", "http://*/*"],
   "action": {
     "default_popup": "popup.html",
     "default_title": "TabAssistant",
@@ -39,6 +39,9 @@
   },
   "background": {
     "service_worker": "background.bundle.js"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self';"
   },
   "icons": {
     "128": "icon-128.png"

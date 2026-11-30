@@ -1,19 +1,10 @@
-import React from 'react';
-import {
-  AppstoreOutlined,
-  FileTextOutlined,
-  FolderOpenOutlined,
-  InfoCircleOutlined,
-  InsertRowRightOutlined,
-  SettingOutlined,
-  SearchOutlined,
-} from '@ant-design/icons';
+import React, { useLayoutEffect, useRef } from 'react';
 import { message } from 'antd';
 import { QUICK_SEARCH_TOGGLE, requestQuickSearch } from '@/common/quickSearch';
 import Logo from '@/assets/img/icon.svg';
-import SidebarTexture from '@/assets/img/ui/sidebar-aurora.png';
-import SidePanelTexture from '@/assets/img/ui/sidepanel-aurora.jpg';
 import { useI18n } from '@/common/i18n';
+import { FrameResizeObserver } from '../frameResizeObserver';
+import NavigationIcon from './NavigationIcon';
 
 export type PopupPageKey = 'tabOverview' | 'rules' | 'setting' | 'logs' | 'about';
 
@@ -30,27 +21,54 @@ export const Header: React.FC<HeaderProps> = ({
   surface = 'popup',
   showDecisionLog = false,
 }) => {
-  const { t } = useI18n();
+  const { language, t } = useI18n();
+  const navigationRef = useRef<HTMLElement>(null);
+  const selectionRef = useRef<HTMLSpanElement>(null);
+  const selectionBounds = useRef<{ left: number; top: number; width: number; height: number }>();
+
+  useLayoutEffect(() => {
+    const navigation = navigationRef.current;
+    const selection = selectionRef.current;
+    if (!navigation || !selection) return;
+
+    const alignSelection = (animate: boolean) => {
+      const button = navigation.querySelector<HTMLButtonElement>('button[aria-current="page"]');
+      if (!button) return;
+      const next = { left: button.offsetLeft, top: button.offsetTop, width: button.offsetWidth, height: button.offsetHeight };
+      const previous = selectionBounds.current;
+      if (previous && previous.left === next.left && previous.top === next.top && previous.width === next.width && previous.height === next.height) return;
+
+      selection.dataset.animate = String(animate && Boolean(previous));
+      selection.style.transform = `translate3d(${next.left}px, ${next.top}px, 0)`;
+      selection.style.width = `${next.width}px`;
+      selection.style.height = `${next.height}px`;
+      selection.hidden = false;
+      selectionBounds.current = next;
+    };
+
+    alignSelection(true);
+    const observer = new FrameResizeObserver(() => alignSelection(false));
+    observer.observe(navigation, { box: 'border-box' });
+    navigation.querySelectorAll('button').forEach(button => observer.observe(button, { box: 'border-box' }));
+    return () => observer.disconnect();
+  }, [activeKey, showDecisionLog, surface, language]);
+
   const quickSearch = () => {
     void requestQuickSearch(QUICK_SEARCH_TOGGLE).then(response => {
       if (!response.ok) message.error(t('quickSearchUnavailable'));
     }).catch(() => message.error(t('quickSearchUnavailable')));
   };
-  const openSidePanel = () => {
-    void chrome.sidePanel
-      .open({ windowId: chrome.windows.WINDOW_ID_CURRENT })
-      .catch(error => console.error('Failed to open side panel', error));
-  };
   const items = [
-    { key: 'tabOverview' as const, label: t('navTabs'), icon: <FolderOpenOutlined /> },
-    { key: 'rules' as const, label: t('navRules'), icon: <AppstoreOutlined /> },
-    { key: 'setting' as const, label: t('navSettings'), icon: <SettingOutlined /> },
-    ...(showDecisionLog ? [{ key: 'logs' as const, label: t('navLogs'), icon: <FileTextOutlined /> }] : []),
-    { key: 'about' as const, label: t('navAbout'), icon: <InfoCircleOutlined /> },
+    { key: 'tabOverview' as const, label: t('navTabs') },
+    { key: 'rules' as const, label: t('navRules') },
+    { key: 'setting' as const, label: t('navSettings') },
+    ...(showDecisionLog ? [{ key: 'logs' as const, label: t('navLogs') }] : []),
+    { key: 'about' as const, label: t('navAbout') },
   ];
 
   const navigation = (
-    <nav className="popup-navigation" aria-label={t('appTitle')}>
+    <nav ref={navigationRef} className="popup-navigation" aria-label={t('appTitle')}>
+      <span ref={selectionRef} className="popup-navigation-selection" aria-hidden="true" hidden />
       {items.map(item => (
         <button
           key={item.key}
@@ -59,8 +77,8 @@ export const Header: React.FC<HeaderProps> = ({
           onClick={() => onChange(item.key)}
           aria-current={activeKey === item.key ? 'page' : undefined}
         >
-          <span className="popup-navigation-icon">{item.icon}</span>
-          <span>{item.label}</span>
+          <span className="popup-navigation-icon" aria-hidden="true"><NavigationIcon name={item.key} /></span>
+          <span className="popup-navigation-label">{item.label}</span>
         </button>
       ))}
     </nav>
@@ -68,17 +86,14 @@ export const Header: React.FC<HeaderProps> = ({
 
   if (surface === 'sidepanel') {
     return (
-      <header
-        className="sidepanel-header"
-        style={{ backgroundImage: `url(${SidePanelTexture})` }}
-      >
+      <header className="sidepanel-header">
         <div className="sidepanel-header-main">
           <div className="sidepanel-brand">
             <img src={Logo} alt="" className="sidepanel-brand-logo" />
             <span>TabAssistant</span>
           </div>
           <button type="button" className="sidepanel-quick-search" onClick={quickSearch} title={t('quickSearchTitle')} aria-label={t('quickSearchTitle')}>
-            <SearchOutlined />
+            <NavigationIcon name="search" />
           </button>
         </div>
 
@@ -90,7 +105,6 @@ export const Header: React.FC<HeaderProps> = ({
   return (
     <aside
       className="popup-sidebar"
-      style={{ backgroundImage: `url(${SidebarTexture})` }}
       aria-label={t('appTitle')}
     >
       <div className="popup-brand">
@@ -99,16 +113,6 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {navigation}
-
-      <button
-        type="button"
-        className="popup-sidepanel-trigger"
-        onClick={openSidePanel}
-        title={t('openSidePanel')}
-      >
-        <InsertRowRightOutlined />
-        <span>{t('openSidePanel')}</span>
-      </button>
     </aside>
   );
 }

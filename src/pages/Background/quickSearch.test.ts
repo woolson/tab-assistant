@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { flattenBookmarks, loadQuickSearch, loadQuickSearchHistory, openQuickSearchItem, quickSearchBounds, rememberQuickSearchPopupSize, setupQuickSearch, toggleQuickSearch } from './quickSearch.ts'
-import { QUICK_SEARCH_COMMAND, QUICK_SEARCH_LOAD, QUICK_SEARCH_HISTORY, QUICK_SEARCH_READY, QUICK_SEARCH_CLOSE, QUICK_SEARCH_OPEN, QUICK_SEARCH_SIZE_KEY } from '../../common/quickSearch.ts'
+import { flattenBookmarks, loadQuickSearch, loadQuickSearchHistory, loadSemanticSnapshot, openQuickSearchItem, searchQuickSearchWeb, quickSearchBounds, rememberQuickSearchPopupSize, setupQuickSearch, toggleQuickSearch } from './quickSearch.ts'
+import { SEMANTIC_CONTROL, SEMANTIC_QUERY, SEMANTIC_STATUS } from '../../common/semanticSearch.ts'
+import { PAGE_INDEX_LABELS } from '../../common/pageIndex.ts'
+import { QUICK_SEARCH_COMMAND, QUICK_SEARCH_LOAD, QUICK_SEARCH_HISTORY, QUICK_SEARCH_READY, QUICK_SEARCH_CLOSE, QUICK_SEARCH_OPEN, QUICK_SEARCH_WEB_SEARCH, QUICK_SEARCH_SIZE_KEY, QUICK_SEARCH_FALLBACK_ERROR } from '../../common/quickSearch.ts'
 
 function event() {
   const listeners: Array<(...args: any[]) => any> = []
@@ -33,6 +35,7 @@ function fixture(t: any) {
       remove: async (key: string) => { delete session[key] },
     } },
     scripting: { executeScript: async (_options: any): Promise<any[]> => { throw new Error('injection unavailable') } },
+    search: { query: (value: any, callback: () => void) => { actions.push(['search', value]); callback() } },
     tabs: {
       onRemoved: event(),
       query: async ({ windowId }: any = {}) => [...tabs.values()].filter(tab => windowId === undefined || tab.windowId === windowId).map(tab => ({ ...tab })),
@@ -256,6 +259,56 @@ test('bookmark activation rereads its saved URL and opens a new tab in the origi
   assert.equal(f.actions[1][0], 'window')
 })
 
+test('web search uses the browser provider in a new originating-window tab without replacing the source page', async t => {
+  const f = fixture(t)
+  const query = 'https://example.com/搜索?q=高校 & env=测试'
+  assert.deepEqual(await searchQuickSearchWeb(`  ${query}  `, f.sender), { ok: true })
+  const created = f.actions.find(action => action[0] === 'new-tab')
+  const searched = f.actions.find(action => action[0] === 'search')[1]
+  assert.deepEqual(created[1], { windowId: 1, url: 'about:blank', active: false })
+  assert.equal(searched.text, query)
+  assert.equal(searched.tabId, 91)
+  assert.equal(Object.hasOwn(searched, 'disposition'), false)
+  assert.deepEqual(f.actions.slice(-2), [['tab', 91, { active: true }], ['window', 1, { focused: true }]])
+  assert.equal(f.tabs.get(10).url, 'https://campus.example/')
+})
+
+test('web search follows the same normal-window fallback as saved results', async t => {
+  for (const noNormalWindow of [false, true]) await t.test(noNormalWindow ? 'create a normal window' : 'reuse another normal window', async t => {
+    const f = fixture(t)
+    if (noNormalWindow) f.windows.clear()
+    else f.windows.delete(1)
+    assert.equal((await searchQuickSearchWeb('一个没有本地结果的搜索', f.sender)).ok, true)
+    const search = f.actions.find(action => action[0] === 'search')[1]
+    const tab = f.tabs.get(search.tabId)
+    assert.equal(f.windows.get(tab.windowId).type, 'normal')
+    assert.equal(tab.windowId, noNormalWindow ? 91 : 2)
+    assert.equal(f.actions.some(action => action[0] === 'remove-tab'), false)
+  })
+})
+
+test('empty, invalid, oversized or unavailable web search requests create no tabs', async t => {
+  const f = fixture(t)
+  for (const query of ['', '  \n ', undefined, 42, {}, 'x'.repeat(161)]) {
+    assert.equal((await searchQuickSearchWeb(query, f.sender)).ok, false)
+  }
+  delete (f.chrome as any).search
+  assert.equal((await searchQuickSearchWeb('有效搜索', f.sender)).ok, false)
+  assert.deepEqual(f.actions, [])
+})
+
+test('a provider API error removes only the newly created blank tab and preserves the palette source', async t => {
+  const f = fixture(t)
+  f.chrome.search.query = (_value, callback) => {
+    ;(f.chrome.runtime as any).lastError = { message: 'Search is unavailable' }
+    callback()
+    delete (f.chrome.runtime as any).lastError
+  }
+  assert.equal((await searchQuickSearchWeb('搜索失败测试', f.sender)).ok, false)
+  assert.deepEqual(f.actions, [['new-tab', { windowId: 1, url: 'about:blank', active: false }], ['remove-tab', 91]])
+  assert.equal(f.tabs.has(10) && f.tabs.has(20), true)
+})
+
 test('unsafe or deleted bookmarks cannot execute and a closed source window falls back to another normal window', async t => {
   const f = fixture(t)
   f.chrome.bookmarks.get = async () => [{ id: 'bad', title: 'bad', url: 'javascript:alert(1)' }]
@@ -295,6 +348,7 @@ test('command opens a centered single window and a repeated invocation toggles i
   const url = new URL(created[0][1].url)
   assert.equal(url.searchParams.get('sourceWindowId'), '1')
   assert.equal(url.searchParams.get('fallback'), 'injection-failed')
+  assert.equal(url.searchParams.get('fallbackDetail'), 'script-injection')
   await toggleQuickSearch()
   assert.equal(f.actions.filter(action => action[0] === 'remove-window').length, 1)
 })
@@ -326,6 +380,22 @@ test('history lookup uses the same authenticated extension-only message path and
   assert.deepEqual(f.historyQueries, [{ text: '校园', startTime: 0, maxResults: 1000 }])
 })
 
+test('web search messages require an extension sender and an authorized per-tab overlay session', async t => {
+  const f = fixture(t)
+  setupQuickSearch()
+  let replied = false
+  f.chrome.runtime.onMessage.emit({ type: QUICK_SEARCH_WEB_SEARCH, query: '搜索' }, { id: 'fixture', url: 'https://page.example/' }, () => { replied = true })
+  assert.equal(replied, false)
+  const sender = { id: 'fixture', tab: { id: 10, windowId: 1 }, frameId: 2, url: 'chrome-extension://fixture/quick-search.html?mode=overlay&session=secret&sourceWindowId=999' }
+  assert.equal((await message(f, QUICK_SEARCH_WEB_SEARCH, sender, { query: '搜索' })).ok, false)
+  assert.deepEqual(f.actions, [])
+  f.session['TA_QUICK_SEARCH_OVERLAY:10'] = { session: 'secret', tabId: 10, windowId: 1, url: sender.url }
+  assert.equal((await message(f, QUICK_SEARCH_WEB_SEARCH, { ...sender, url: sender.url.replace('secret', 'wrong') }, { query: '搜索' })).ok, false)
+  assert.equal((await message(f, QUICK_SEARCH_WEB_SEARCH, sender, { query: '搜索' })).ok, true)
+  assert.equal(f.actions.find(action => action[0] === 'new-tab')[1].windowId, 1)
+  assert.equal(f.actions.find(action => action[0] === 'search')[1].text, '搜索')
+})
+
 function message(f: ReturnType<typeof fixture>, type: string, sender: any, value: object = {}) {
   return new Promise<any>(resolve => f.chrome.runtime.onMessage.emit({ type, ...value }, sender, resolve))
 }
@@ -335,23 +405,23 @@ test('normal pages get an authorized in-page overlay and repeating the shortcut 
   setupQuickSearch()
   let visible = false
   let sender: any
-  let runtimeLoaded = false
+  const glassTargets: any[] = []
   f.chrome.scripting.executeScript = async options => {
     if (options.files) {
-      assert.deepEqual(options.files, ['glassRuntime.bundle.js'])
-      await Promise.resolve()
-      runtimeLoaded = true
+      glassTargets.push({ files: options.files, target: options.target, visible })
       return []
     }
-    assert.equal(runtimeLoaded, true, 'the optical runtime must be ready before mounting the overlay')
     assert.equal(options.target.tabId, 10)
     const [action, url] = options.args
-    if (action === 'reveal') return [{ result: { state: 'open' } }]
+    if (action === 'reveal') {
+      assert.deepEqual(options.target.documentIds, ['host-document'])
+      return [{ result: { state: 'open' } }]
+    }
     if (action === 'close' || visible) { visible = false; return [{ result: { state: 'closed' } }] }
     visible = true
     sender = { id: 'fixture', tab: { id: 10, windowId: 1 }, frameId: 3, url }
     queueMicrotask(() => { void message(f, QUICK_SEARCH_READY, sender) })
-    return [{ result: { state: 'open' } }]
+    return [{ documentId: 'host-document', result: { state: 'open' } }]
   }
   await Promise.all([toggleQuickSearch(), toggleQuickSearch()])
   assert.equal(visible, true)
@@ -360,7 +430,81 @@ test('normal pages get an authorized in-page overlay and repeating the shortcut 
   assert.equal(Object.keys(f.session).length, 1)
   await toggleQuickSearch()
   assert.equal(visible, false)
+  assert.deepEqual(glassTargets, [{ files: ['glassRuntime.bundle.js'], target: { tabId: 10, documentIds: ['host-document'] }, visible: true }])
   assert.equal(f.actions.length, 0)
+  assert.equal(Object.keys(f.session).length, 0)
+})
+
+test('an unavailable glass script cannot prevent the embedded palette from opening', async t => {
+  const f = fixture(t)
+  const injections: any[] = []
+  readyOverlay(f, injections)
+  const execute = f.chrome.scripting.executeScript
+  f.chrome.scripting.executeScript = async options => {
+    if (options.files) throw new Error('Could not load file: glassRuntime.bundle.js')
+    return execute(options)
+  }
+  await toggleQuickSearch(f.tabs.get(10))
+  assert.deepEqual(injections.map(options => options.args[0]), ['toggle', 'reveal'])
+  assert.equal(f.actions.length, 0)
+  assert.equal(Object.keys(f.session).length, 1)
+})
+
+test('a main frame replaced during injection is retried once on the same active tab and origin', async t => {
+  const f = fixture(t)
+  const injections: any[] = []
+  readyOverlay(f, injections)
+  const execute = f.chrome.scripting.executeScript
+  let attempts = 0
+  f.chrome.scripting.executeScript = async options => {
+    if (options.args?.[0] === 'toggle' && ++attempts === 1) {
+      f.tabs.get(10).url = 'https://campus.example/next'
+      throw new Error('Frame with ID 0 was removed.')
+    }
+    return execute(options)
+  }
+  await toggleQuickSearch(f.tabs.get(10))
+  assert.equal(attempts, 2)
+  assert.deepEqual(injections.map(options => options.args[0]), ['toggle', 'reveal'])
+  assert.equal(f.actions.length, 0)
+})
+
+test('a navigation error does not retry the shortcut on a different origin', async t => {
+  const f = fixture(t)
+  let attempts = 0
+  f.chrome.scripting.executeScript = async options => {
+    if (options.files) return []
+    attempts++
+    f.tabs.get(10).url = 'https://other.example/'
+    throw new Error('Frame with ID 0 was removed.')
+  }
+  await toggleQuickSearch(f.tabs.get(10))
+  assert.equal(attempts, 1)
+  assert.equal(f.actions.filter(action => action[0] === 'create-window').length, 1)
+  assert.equal(Object.keys(f.session).length, 0)
+})
+
+test('a failed reveal cleans up the original document and session before switching to the standalone window', async t => {
+  const f = fixture(t)
+  const injections: any[] = []
+  readyOverlay(f, injections)
+  const execute = f.chrome.scripting.executeScript
+  f.chrome.scripting.executeScript = async options => {
+    if (options.args?.[0] === 'reveal') {
+      assert.deepEqual(options.target.documentIds, ['host-document'])
+      throw new Error('Frame with ID 0 was removed.')
+    }
+    const results = await execute(options)
+    if (options.args?.[0] === 'toggle') results[0].documentId = 'host-document'
+    return results
+  }
+  await toggleQuickSearch(f.tabs.get(10))
+  assert.deepEqual(injections.at(-1).args[0], 'close')
+  assert.deepEqual(injections.at(-1).target, { tabId: 10, documentIds: ['host-document'] })
+  const url = new URL(f.actions[0][1].url)
+  assert.equal(url.searchParams.get('fallback'), 'frame-timeout')
+  assert.equal(url.searchParams.get('fallbackDetail'), 'overlay-reveal')
+  assert.equal((await message(f, QUICK_SEARCH_FALLBACK_ERROR, { ...f.sender, url: url.href })).fallbackError, 'Frame with ID 0 was removed.')
   assert.equal(Object.keys(f.session).length, 0)
 })
 
@@ -412,7 +556,9 @@ test('restricted browser pages use the standalone fallback without trying page i
   f.chrome.scripting.executeScript = async () => { assert.fail('a browser page cannot be injected') }
   await toggleQuickSearch()
   assert.equal(f.actions.filter(action => action[0] === 'create-window').length, 1)
-  assert.equal(new URL(f.actions[0][1].url).searchParams.get('fallback'), 'restricted-page')
+  const url = new URL(f.actions[0][1].url)
+  assert.equal(url.searchParams.get('fallback'), 'restricted-page')
+  assert.equal(url.searchParams.get('fallbackDetail'), 'unsupported-page')
 })
 
 test('a blocked embedded frame is removed before falling back to the standalone search window', async t => {
@@ -426,7 +572,10 @@ test('a blocked embedded frame is removed before falling back to the standalone 
   await toggleQuickSearch()
   assert.deepEqual(injections, ['toggle', 'close'])
   assert.equal(f.actions.filter(action => action[0] === 'create-window').length, 1)
-  assert.equal(new URL(f.actions[0][1].url).searchParams.get('fallback'), 'frame-timeout')
+  const url = new URL(f.actions[0][1].url)
+  assert.equal(url.searchParams.get('fallback'), 'frame-timeout')
+  assert.equal(url.searchParams.get('fallbackDetail'), 'frame-ready-timeout')
+  assert.equal(url.searchParams.has('fallbackId'), false)
   assert.equal(Object.keys(f.session).length, 0)
 })
 
@@ -497,10 +646,108 @@ test('a leftover standalone window must not intercept the shortcut from a normal
   assert.equal(f.actions.some(action => action[0] === 'create-window'), false)
 })
 
-test('a denied page permission is explained by the fallback instead of being silently treated as a protected page', async t => {
+test('the matching standalone window can retrieve a browser error without putting it in its URL', async t => {
   const f = fixture(t)
-  f.chrome.scripting.executeScript = async () => { throw new Error('Cannot access contents of url. Extension manifest must request permission.') }
+  setupQuickSearch()
+  const error = 'Cannot access contents of url "https://private.example/document". Extension manifest must request permission.'
+  f.chrome.scripting.executeScript = async () => { throw new Error(error) }
   await toggleQuickSearch(f.tabs.get(10))
   const created = f.actions.find(action => action[0] === 'create-window')
-  assert.equal(new URL(created[1].url).searchParams.get('fallback'), 'permission-denied')
+  const url = new URL(created[1].url)
+  assert.equal(url.searchParams.get('fallback'), 'permission-denied')
+  assert.equal(url.searchParams.get('fallbackDetail'), 'script-injection')
+  assert.ok(url.searchParams.get('fallbackId'))
+  assert.doesNotMatch(decodeURIComponent(url.href), /private\.example/)
+  const sender = { ...f.sender, url: url.href }
+  assert.deepEqual(await message(f, QUICK_SEARCH_FALLBACK_ERROR, sender), { ok: true, fallbackError: error })
+  assert.equal((await message(f, QUICK_SEARCH_FALLBACK_ERROR, { ...sender, frameId: 1 })).ok, false)
+  assert.equal((await message(f, QUICK_SEARCH_FALLBACK_ERROR, f.sender)).ok, false)
+
+  f.chrome.scripting.executeScript = async () => []
+  await toggleQuickSearch(f.tabs.get(10))
+  const updated = new URL(f.actions.find(action => action[0] === 'tab')[2].url)
+  assert.equal(updated.searchParams.get('fallbackDetail'), 'mount-result-missing')
+  assert.equal(updated.searchParams.has('fallbackId'), false)
+  assert.equal((await message(f, QUICK_SEARCH_FALLBACK_ERROR, sender)).ok, false)
+})
+
+test('a launch session failure can be displayed even when session storage is unavailable', async t => {
+  const f = fixture(t)
+  setupQuickSearch()
+  f.chrome.storage.session.set = async () => { throw new Error('Session storage unavailable') }
+  await toggleQuickSearch(f.tabs.get(10))
+  const url = new URL(f.actions.find(action => action[0] === 'create-window')[1].url)
+  assert.equal(url.searchParams.get('fallback'), 'injection-failed')
+  assert.equal(url.searchParams.get('fallbackDetail'), 'session-setup')
+  assert.deepEqual(await message(f, QUICK_SEARCH_FALLBACK_ERROR, { ...f.sender, url: url.href }), { ok: true, fallbackError: 'Session storage unavailable' })
+})
+
+test('browser site blocks reach the independent window with the matching permission reason', async t => {
+  for (const [error, detail] of [
+    ['Blocked', 'site-access-blocked'],
+    ['This page cannot be scripted due to an ExtensionsSettings policy.', 'site-policy-blocked'],
+  ]) {
+    await t.test(detail, async t => {
+      const f = fixture(t)
+      setupQuickSearch()
+      const injections: string[] = []
+      f.chrome.scripting.executeScript = async options => {
+        injections.push(options.args?.[0])
+        throw new Error(error)
+      }
+      await toggleQuickSearch(f.tabs.get(10))
+      const url = new URL(f.actions.find(action => action[0] === 'create-window')[1].url)
+      assert.equal(url.searchParams.get('fallback'), 'permission-denied')
+      assert.equal(url.searchParams.get('fallbackDetail'), detail)
+      assert.equal((await message(f, QUICK_SEARCH_FALLBACK_ERROR, { ...f.sender, url: url.href })).fallbackError, error)
+      assert.deepEqual(injections, ['toggle'])
+    })
+  }
+})
+
+test('a resolved injection reporting an overlay creation error is separate from the browser blocking injection', async t => {
+  const f = fixture(t)
+  setupQuickSearch()
+  f.chrome.scripting.executeScript = async () => [{ result: { state: 'unavailable', detail: 'overlay-mount', error: 'Blocked' } }]
+  await toggleQuickSearch(f.tabs.get(10))
+  const url = new URL(f.actions.find(action => action[0] === 'create-window')[1].url)
+  assert.equal(url.searchParams.get('fallback'), 'injection-failed')
+  assert.equal(url.searchParams.get('fallbackDetail'), 'overlay-mount')
+  assert.equal((await message(f, QUICK_SEARCH_FALLBACK_ERROR, { ...f.sender, url: url.href })).fallbackError, 'Blocked')
+})
+
+test('semantic snapshots exclude private tabs and preserve authoritative source information', async t => {
+  const f = fixture(t)
+  f.tabs.set(30, { id: 30, title: 'Private page', url: 'https://private.example/', incognito: true, windowId: 3 })
+  const snapshot = await loadSemanticSnapshot()
+  assert.equal(snapshot.items.some(item => item.id === '30'), false)
+  assert.ok(snapshot.items.some(item => item.kind === 'bookmark'))
+  assert.deepEqual(snapshot.authoritative, ['tab', 'bookmark', 'history'])
+  f.chrome.bookmarks.getTree = async () => { throw new Error('permission') }
+  const unavailable = await loadSemanticSnapshot()
+  assert.equal(unavailable.authoritative.includes('bookmark'), false)
+  f.chrome.bookmarks.getTree = () => { throw new Error('synchronous native API failure') }
+  f.chrome.tabGroups.query = () => { throw new Error('group API unavailable') }
+  const synchronousFailure = await loadSemanticSnapshot()
+  assert.equal(synchronousFailure.authoritative.includes('bookmark'), false)
+  assert.ok(synchronousFailure.items.some(item => item.kind === 'tab'), 'a failing source must not stop other sources from indexing')
+})
+
+test('semantic RPCs keep the same overlay authorization and restrict controls to settings pages', async t => {
+  const f = fixture(t)
+  setupQuickSearch()
+  let replied = false
+  f.chrome.runtime.onMessage.emit({ type: SEMANTIC_QUERY, query: '我要发版', filter: 'all' }, { id: 'fixture', url: 'https://page.example/' }, () => { replied = true })
+  assert.equal(replied, false)
+  const forged = { id: 'fixture', url: 'chrome-extension://fixture/quick-search.html?mode=overlay&session=forged', frameId: 1, tab: { id: 10, windowId: 1 } }
+  assert.equal((await message(f, SEMANTIC_QUERY, forged, { query: '我要发版', filter: 'all' })).ok, false)
+  const targets = [{ key: 'tab:10', url: 'https://page.example/', title: '工作台' }]
+  assert.equal((await message(f, PAGE_INDEX_LABELS, forged, { targets })).ok, false)
+  assert.equal((await message(f, PAGE_INDEX_LABELS, { ...f.sender, tab: { incognito: true } }, { targets })).pageLabels, undefined)
+  assert.deepEqual((await message(f, PAGE_INDEX_LABELS, f.sender, { targets })).pageLabels, {})
+  assert.equal((await message(f, PAGE_INDEX_LABELS, f.sender, { targets: Array(81).fill(targets[0]) })).ok, false)
+  assert.equal((await message(f, SEMANTIC_CONTROL, f.sender, { action: 'enable' })).ok, false)
+  const disabled = await message(f, SEMANTIC_STATUS, f.sender)
+  assert.equal(disabled.status.enabled, false)
+  assert.equal(f.localWrites.some(value => value.TA_SEMANTIC_SEARCH?.enabled), false)
 })

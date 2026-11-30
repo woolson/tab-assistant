@@ -1,58 +1,98 @@
 import {
-  QUICK_SEARCH_COMMAND, QUICK_SEARCH_LOAD, QUICK_SEARCH_HISTORY, QUICK_SEARCH_OPEN, QUICK_SEARCH_PAGE, QUICK_SEARCH_TOGGLE, QUICK_SEARCH_CLOSE, QUICK_SEARCH_READY, QUICK_SEARCH_SIZE_KEY,
+  QUICK_SEARCH_COMMAND, QUICK_SEARCH_LOAD, QUICK_SEARCH_HISTORY, QUICK_SEARCH_OPEN, QUICK_SEARCH_WEB_SEARCH, QUICK_SEARCH_PAGE, QUICK_SEARCH_TOGGLE, QUICK_SEARCH_CLOSE, QUICK_SEARCH_READY, QUICK_SEARCH_SIZE_KEY,
+  QUICK_SEARCH_FALLBACK_ERROR, QUICK_SEARCH_FRAME_READY_TIMEOUT,
   isQuickSearchUrl, readQuickSearchShortcut, quickSearchSize, quickSearchPageTitle,
-  type QuickSearchItem, type QuickSearchHistory, type QuickSearchResponse, type QuickSearchSnapshot, type QuickSearchFallbackReason, type QuickSearchSize,
+  type QuickSearchItem, type QuickSearchHistory, type QuickSearchResponse, type QuickSearchSnapshot, type QuickSearchFallbackReason, type QuickSearchFallbackDetail, type QuickSearchSize,
 } from '../../common/quickSearch'
-import { cleanTaskText } from '../../common/taskText'
+import { SEMANTIC_CONTROL, SEMANTIC_QUERY, SEMANTIC_STATUS, SEMANTIC_RUNTIME_VERSION, emptySemanticStatus, type SemanticResponse, type SemanticSnapshot } from '../../common/semanticSearch'
+import { controlSemantic, querySemantic, semanticPageLabels, semanticStatus, setupSemanticSearch, SEMANTIC_MESSAGES } from './semanticSearch'
+import { PAGE_INDEX_CONTROL, PAGE_INDEX_LABELS } from '../../common/pageIndex'
+import { controlPageIndex } from './pageIndex'
+import { cleanTaskText, clipTaskText } from '../../common/taskText'
 import { quickSearchAppearance, type QuickSearchAppearance } from '../../common/quickSearchAppearance'
-import { manageQuickSearchOverlay } from '../ContentScript/quickSearchOverlay'
+import { manageQuickSearchOverlay, type QuickSearchOverlayResult } from '../ContentScript/quickSearchOverlay'
 
 let opening: Promise<void> | undefined
+let fallbackError: { url: string; text: string } | undefined
 const overlayKey = (tabId: number) => `TA_QUICK_SEARCH_OVERLAY:${tabId}`
 const pendingOverlays = new Map<string, (appearance?: QuickSearchAppearance) => void>()
 interface OverlaySession { session: string; tabId: number; windowId: number; url: string }
 
-type OverlayResult = { opened: true } | { opened: false; reason: QuickSearchFallbackReason }
+type OverlayResult = { opened: true } | { opened: false; reason: QuickSearchFallbackReason; detail: QuickSearchFallbackDetail; error?: string }
 
 async function showInPage(tab: chrome.tabs.Tab | undefined, size: QuickSearchSize | undefined, appearance: QuickSearchAppearance): Promise<OverlayResult> {
-  if (tab?.id === undefined) return { opened: false, reason: 'no-active-tab' }
-  if (!/^(https?|file):/.test(tab.url || tab.pendingUrl || '')) return { opened: false, reason: 'restricted-page' }
+  if (tab?.id === undefined) return { opened: false, reason: 'no-active-tab', detail: 'active-tab-missing' }
+  const pageUrl = tab.url || tab.pendingUrl
+  if (!pageUrl) return { opened: false, reason: 'restricted-page', detail: 'page-url-missing' }
+  if (!/^(https?|file):/.test(pageUrl)) return { opened: false, reason: 'restricted-page', detail: 'unsupported-page' }
   const tabId = tab.id
   const session = crypto.randomUUID()
   const url = chrome.runtime.getURL(`${QUICK_SEARCH_PAGE}?mode=overlay&sourceWindowId=${tab.windowId}&session=${session}`)
   let timer: ReturnType<typeof setTimeout> | undefined
+  let mountedTarget: chrome.scripting.InjectionTarget | undefined
+  let mounting = false
+  let keepSession = false
   const ready = new Promise<QuickSearchAppearance | true>(resolve => {
     pendingOverlays.set(session, prepared => resolve(prepared || true))
   })
-  let stage: 'session' | 'injection' | 'ready' = 'session'
+  const mount = async () => chrome.scripting.executeScript({ target: { tabId }, func: manageQuickSearchOverlay, args: ['toggle', url, size || null, appearance] })
   try {
     // Session storage survives a service-worker restart. The web page cannot read this token or the iframe's results.
     await chrome.storage.session.set({ [overlayKey(tabId)]: { session, tabId, windowId: tab.windowId, url } })
-    stage = 'injection'
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['glassRuntime.bundle.js'] })
-    const results = await chrome.scripting.executeScript({ target: { tabId }, func: manageQuickSearchOverlay, args: ['toggle', url, size || null, appearance] })
-    const state = results[0]?.result?.state
-    if (state === 'open') {
-      stage = 'ready'
-      // A busy renderer may delay executeScript. Start the iframe's budget only after it exists.
-      const deadline = new Promise<boolean>(resolve => { timer = setTimeout(() => resolve(false), 2000) })
-      const prepared = await Promise.race([ready, deadline])
-      if (prepared) {
-        if (timer) clearTimeout(timer)
-        const shown = await chrome.scripting.executeScript({ target: { tabId }, func: manageQuickSearchOverlay, args: ['reveal', url, null, prepared === true ? appearance : prepared] })
-        if (shown[0]?.result?.state === 'open') return { opened: true }
-      }
-    }
-    if (state !== 'closed') await chrome.scripting.executeScript({ target: { tabId }, func: manageQuickSearchOverlay, args: ['close', url] }).catch(() => {})
-    await chrome.storage.session.remove(overlayKey(tabId))
-    return state === 'closed' ? { opened: true } : { opened: false, reason: stage === 'ready' ? 'frame-timeout' : 'injection-failed' }
+    mounting = true
+    const [result] = await mount().catch(async error => {
+      // A reload can replace the main frame before the injection runs.
+      if (!(error instanceof Error) || !/^Frame with ID 0 was removed\.?$/i.test(error.message)) throw error
+      const current = await chrome.tabs.get(tabId).catch(() => undefined)
+      const nextUrl = current?.pendingUrl || current?.url
+      if (!current?.active || current.windowId !== tab.windowId || !nextUrl) throw error
+      const original = new URL(pageUrl)
+      const next = new URL(nextUrl)
+      if (original.protocol !== next.protocol || original.origin !== next.origin || original.protocol === 'file:' && original.href !== next.href) throw error
+      return mount()
+    })
+    const mounted = result?.result as QuickSearchOverlayResult | undefined
+    if (mounted?.state === 'closed') return { opened: true }
+    if (mounted?.state === 'unavailable') return { opened: false, reason: 'injection-failed', detail: mounted.detail, error: mounted.error }
+    if (mounted?.state !== 'open') return { opened: false, reason: 'injection-failed', detail: 'mount-result-missing' }
+
+    const { documentId } = result as chrome.scripting.InjectionResult & { documentId?: string }
+    const target = documentId ? { tabId, documentIds: [documentId] } : { tabId }
+    mountedTarget = target
+    // The iframe can become interactive using its basic surface while the visual layer loads.
+    void Promise.resolve().then(() => chrome.scripting.executeScript({ target, files: ['glassRuntime.bundle.js'] })).catch(() => {})
+    // A busy renderer may delay executeScript. Start the iframe's budget only after it exists.
+    const deadline = new Promise<false>(resolve => { timer = setTimeout(() => resolve(false), QUICK_SEARCH_FRAME_READY_TIMEOUT) })
+    const prepared = await Promise.race([ready, deadline])
+    if (!prepared) return { opened: false, reason: 'frame-timeout', detail: 'frame-ready-timeout' }
+    const [shown] = await chrome.scripting.executeScript({ target, func: manageQuickSearchOverlay, args: ['reveal', url, null, prepared === true ? appearance : prepared] })
+    const revealed = shown?.result as QuickSearchOverlayResult | undefined
+    if (revealed?.state === 'unavailable') return { opened: false, reason: 'frame-timeout', detail: revealed.detail, error: revealed.error }
+    if (revealed?.state !== 'open') return { opened: false, reason: 'frame-timeout', detail: 'reveal-result-missing' }
+    keepSession = true
+    return { opened: true }
   } catch (error) {
-    await chrome.storage.session?.remove(overlayKey(tabId)).catch(() => {})
-    const text = error instanceof Error ? error.message : ''
-    return { opened: false, reason: stage === 'injection' && /cannot access|permission|not allowed|cannot be scripted/i.test(text) ? 'permission-denied' : 'injection-failed' }
+    const text = error instanceof Error ? error.message : typeof error === 'string' ? error : undefined
+    const browserError = text?.trim()
+    // Chromium reports the user's site restrictions and managed host restrictions separately.
+    if (mounting && browserError === 'Blocked') {
+      return { opened: false, reason: 'permission-denied', detail: 'site-access-blocked', error: text }
+    }
+    if (mounting && browserError === 'This page cannot be scripted due to an ExtensionsSettings policy.') {
+      return { opened: false, reason: 'permission-denied', detail: 'site-policy-blocked', error: text }
+    }
+    if (mountedTarget) return { opened: false, reason: 'frame-timeout', detail: 'overlay-reveal', error: text }
+    const denied = mounting && /cannot access|permission|not allowed|cannot be scripted/i.test(text || '')
+    return { opened: false, reason: denied ? 'permission-denied' : 'injection-failed', detail: mounting ? 'script-injection' : 'session-setup', error: text }
   } finally {
-    if (timer) clearTimeout(timer)
+    if (timer !== undefined) clearTimeout(timer)
     pendingOverlays.delete(session)
+    if (!keepSession) {
+      try {
+        if (mountedTarget) await chrome.scripting.executeScript({ target: mountedTarget, func: manageQuickSearchOverlay, args: ['close', url] })
+      } catch { /* The original document may already be gone. */ }
+      try { await chrome.storage.session?.remove(overlayKey(tabId)) } catch { /* Session storage may be unavailable. */ }
+    }
   }
 }
 
@@ -106,6 +146,7 @@ export async function rememberQuickSearchPopupSize(windowId: number): Promise<vo
 export function toggleQuickSearch(invokingTab?: chrome.tabs.Tab): Promise<void> {
   if (opening) return opening
   opening = (async () => {
+    fallbackError = undefined
     const [tabs, lastNormal, size, appearance] = await Promise.all([
       chrome.tabs.query({}), chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => undefined),
       readQuickSearchSize(),
@@ -134,8 +175,12 @@ export function toggleQuickSearch(invokingTab?: chrome.tabs.Tab): Promise<void> 
       }
       return
     }
-    const params = new URLSearchParams({ sourceWindowId: String(source?.id ?? ''), fallback: result.reason })
+    const params = new URLSearchParams({ sourceWindowId: String(source?.id ?? ''), fallback: result.reason, fallbackDetail: result.detail })
+    const error = result.error ? clipTaskText(result.error, 400) : ''
+    if (error) params.set('fallbackId', crypto.randomUUID())
     const url = chrome.runtime.getURL(`${QUICK_SEARCH_PAGE}?${params}`)
+    // Browser errors can contain the original page URL. Keep them in the worker and send them only to this popup.
+    if (error) fallbackError = { url, text: error }
     // Reuse a surviving fallback only after trying the invoking page, and refresh its explanation.
     if (previous?.id !== undefined) {
       try {
@@ -213,14 +258,52 @@ export function loadQuickSearchHistory(query: unknown = ''): Promise<QuickSearch
   })
 }
 
-async function openSavedUrl(url: string, sender: chrome.runtime.MessageSender): Promise<QuickSearchResponse> {
+async function normalSourceWindow(sender: chrome.runtime.MessageSender): Promise<chrome.windows.Window | undefined> {
   const source = sourceWindowId(sender)
   let target = source === undefined ? undefined : await chrome.windows.get(source).catch(() => undefined)
   if (!target || target.type !== 'normal') target = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => undefined)
+  return target?.type === 'normal' ? target : undefined
+}
+
+async function openSavedUrl(url: string, sender: chrome.runtime.MessageSender): Promise<QuickSearchResponse> {
+  const target = await normalSourceWindow(sender)
   if (target?.id !== undefined && target.type === 'normal') {
     await chrome.tabs.create({ windowId: target.id, url, active: true })
     await chrome.windows.update(target.id, { focused: true })
   } else await chrome.windows.create({ type: 'normal', url, focused: true })
+  return { ok: true }
+}
+
+/** The browser resolves its current default engine, including URL-like search text. */
+export async function searchQuickSearchWeb(value: unknown, sender: chrome.runtime.MessageSender): Promise<QuickSearchResponse> {
+  if (typeof value !== 'string' || value.length > 160 || !value.trim() || !chrome.search?.query) return { ok: false, error: 'unavailable' }
+  const text = value.trim()
+  const target = await normalSourceWindow(sender)
+  let tab: chrome.tabs.Tab | undefined
+  if (target?.id !== undefined) {
+    // Keep the palette visible until the search succeeds, so errors can be shown in place.
+    tab = await chrome.tabs.create({ windowId: target.id, url: 'about:blank', active: false })
+  } else {
+    const window = await chrome.windows.create({ type: 'normal', url: 'about:blank', focused: false })
+    if (window?.id !== undefined) tab = window.tabs?.[0] || (await chrome.tabs.query({ windowId: window.id }))[0]
+  }
+  if (tab?.id === undefined) return { ok: false, error: 'unavailable' }
+  const tabId = tab.id
+  try {
+    await new Promise<void>((resolve, reject) => {
+      try {
+        chrome.search.query({ text, tabId }, () => {
+          if (chrome.runtime.lastError) reject(new Error('unavailable'))
+          else resolve()
+        })
+      } catch { reject(new Error('unavailable')) }
+    })
+  } catch {
+    await chrome.tabs.remove(tabId).catch(() => {})
+    return { ok: false, error: 'unavailable' }
+  }
+  await chrome.tabs.update(tabId, { active: true })
+  await chrome.windows.update(tab.windowId, { focused: true })
   return { ok: true }
 }
 
@@ -295,11 +378,31 @@ async function overlaySession(sender: chrome.runtime.MessageSender): Promise<Ove
   return current && current.session === url.searchParams.get('session') && current.tabId === sender.tab.id && current.windowId === sender.tab.windowId ? current : undefined
 }
 
-async function handleSearchMessage(message: { type: string; item?: unknown; query?: unknown; appearance?: unknown }, sender: chrome.runtime.MessageSender): Promise<QuickSearchResponse> {
+async function handleSearchMessage(message: { type: string; item?: unknown; query?: unknown; appearance?: unknown; filter?: unknown; action?: unknown; origin?: unknown; targets?: unknown }, sender: chrome.runtime.MessageSender): Promise<QuickSearchResponse | SemanticResponse> {
   const embedded = (sender.frameId || 0) > 0 || new URL(sender.url || '').searchParams.get('mode') === 'overlay'
+  if (message.type === QUICK_SEARCH_FALLBACK_ERROR) {
+    if (embedded || !fallbackError || fallbackError.url !== sender.url) return { ok: false, error: 'unavailable' }
+    return { ok: true, fallbackError: fallbackError.text }
+  }
   const overlay = embedded ? await overlaySession(sender) : undefined
   // quick-search.html is embeddable, but only the iframe created by this shortcut may read private search data.
   if (embedded && !overlay) return { ok: false, error: 'unavailable' }
+  if (SEMANTIC_MESSAGES.includes(message.type)) {
+    if (message.type === SEMANTIC_CONTROL || message.type === PAGE_INDEX_CONTROL) {
+      if (embedded || !['/popup.html', '/sidepanel.html'].includes(new URL(sender.url || '').pathname)) return { ok: false }
+      if (message.type === PAGE_INDEX_CONTROL) {
+        const result = await controlPageIndex(message.action, message.origin)
+          .catch((): SemanticResponse => ({ ok: false, pageIndexIssue: 'settings' }))
+        return { ...result, runtimeVersion: SEMANTIC_RUNTIME_VERSION }
+      }
+      return { ...await controlSemantic(message.action), runtimeVersion: SEMANTIC_RUNTIME_VERSION }
+    }
+    const source = sourceWindowId(sender)
+    const privateWindow = sender.tab?.incognito || source !== undefined && await chrome.windows.get(source).then(window => window.incognito).catch(() => false)
+    if (privateWindow) return { ok: true, status: emptySemanticStatus(), hits: [], runtimeVersion: SEMANTIC_RUNTIME_VERSION }
+    if (message.type === PAGE_INDEX_LABELS) return { ...await semanticPageLabels(message.targets), runtimeVersion: SEMANTIC_RUNTIME_VERSION }
+    return { ...await (message.type === SEMANTIC_QUERY ? querySemantic(message.query, message.filter) : semanticStatus()), runtimeVersion: SEMANTIC_RUNTIME_VERSION }
+  }
   if (message.type === QUICK_SEARCH_READY) {
     if (!overlay) return { ok: false, error: 'unavailable' }
     pendingOverlays.get(overlay.session)?.(message.appearance === undefined ? undefined : quickSearchAppearance(message.appearance))
@@ -315,12 +418,14 @@ async function handleSearchMessage(message: { type: string; item?: unknown; quer
   if (message.type === QUICK_SEARCH_LOAD) return { ok: true, snapshot: await loadQuickSearch(sender) }
   if (message.type === QUICK_SEARCH_HISTORY) return { ok: true, history: await loadQuickSearchHistory(message.query) }
   if (message.type === QUICK_SEARCH_OPEN) return openQuickSearchItem(message.item, sender)
+  if (message.type === QUICK_SEARCH_WEB_SEARCH) return searchQuickSearchWeb(message.query, sender)
   await toggleQuickSearch()
   return { ok: true }
 }
 
 /** Register outside assistant bootstrap so a slow AI queue cannot delay the shortcut. */
 export function setupQuickSearch() {
+  setupSemanticSearch(loadSemanticSnapshot)
   const boundsTimers = new Map<number, ReturnType<typeof setTimeout>>()
   chrome.windows.onBoundsChanged?.addListener(window => {
     if (window.id === undefined || window.type !== 'popup') return
@@ -341,11 +446,37 @@ export function setupQuickSearch() {
     if (command === QUICK_SEARCH_COMMAND) void toggleQuickSearch(tab).catch(() => {})
   })
   chrome.runtime.onMessage.addListener((message, sender, respond) => {
-    if (![QUICK_SEARCH_LOAD, QUICK_SEARCH_HISTORY, QUICK_SEARCH_OPEN, QUICK_SEARCH_TOGGLE, QUICK_SEARCH_CLOSE, QUICK_SEARCH_READY].includes(message?.type)) return false
-    if (!trustedSender(sender, message.type !== QUICK_SEARCH_TOGGLE)) return false
-    const reply = (value: QuickSearchResponse) => { try { respond(value) } catch { /* The search window may have closed. */ } }
+    if (![QUICK_SEARCH_LOAD, QUICK_SEARCH_HISTORY, QUICK_SEARCH_OPEN, QUICK_SEARCH_WEB_SEARCH, QUICK_SEARCH_TOGGLE, QUICK_SEARCH_CLOSE, QUICK_SEARCH_READY, QUICK_SEARCH_FALLBACK_ERROR, ...SEMANTIC_MESSAGES].includes(message?.type)) return false
+    if (!trustedSender(sender, ![QUICK_SEARCH_TOGGLE, SEMANTIC_CONTROL, SEMANTIC_STATUS, PAGE_INDEX_CONTROL].includes(message.type))) return false
+    const reply = (value: QuickSearchResponse | SemanticResponse) => { try { respond(value) } catch { /* The search window may have closed. */ } }
     void handleSearchMessage(message, sender).then(reply, () => reply({ ok: false, error: 'unavailable' }))
     return true
   })
   chrome.tabs.onRemoved?.addListener(tabId => { void chrome.storage.session?.remove(overlayKey(tabId)).catch(() => {}) })
+}
+
+/** Metadata only. An unavailable source must never be mistaken for an empty source. */
+export async function loadSemanticSnapshot(): Promise<SemanticSnapshot> {
+  const readSource = async <T,>(read: () => Promise<T[]>): Promise<{ items: T[]; available: boolean }> => {
+    try {
+      const items = await read()
+      return Array.isArray(items) ? { items, available: true } : { items: [], available: false }
+    } catch { return { items: [], available: false } }
+  }
+  const [tabs, groups, bookmarks, history] = await Promise.all([
+    readSource(() => chrome.tabs.query({})),
+    readSource(() => chrome.tabGroups.query({})),
+    readSource(() => chrome.bookmarks.getTree()),
+    loadQuickSearchHistory(),
+  ])
+  const names = new Map(groups.items.map(group => [group.id, group.title || '']))
+  const items: QuickSearchItem[] = tabs.items.filter(tab => tab.id !== undefined && !tab.incognito && !isQuickSearchUrl(tab.url) && !!(tab.url || tab.pendingUrl)).map(tab => ({
+    key: `tab:${tab.id}`, kind: 'tab', id: String(tab.id), title: cleanTaskText(tab.title || '') || tab.url || '', url: tab.url || tab.pendingUrl || '',
+    windowId: tab.windowId, active: tab.active, group: names.get(tab.groupId ?? -1), lastAccessed: (tab as chrome.tabs.Tab & { lastAccessed?: number }).lastAccessed,
+  }))
+  const authoritative: QuickSearchItem['kind'][] = []
+  if (tabs.available) authoritative.push('tab')
+  if (bookmarks.available) authoritative.push('bookmark')
+  if (history.available) authoritative.push('history')
+  return { items: items.concat(flattenBookmarks(bookmarks.items), history.items), authoritative }
 }

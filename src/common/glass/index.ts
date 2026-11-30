@@ -13,8 +13,9 @@ const styles = `
 .ta-glass-layer { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
 .ta-glass-optics { z-index: 0; }
 .ta-glass-scene[data-material='classic'] .ta-glass-optics { background: rgb(var(--qs-glass-rgb)); }
-.ta-glass-scene[data-material='frosted'] .ta-glass-optics { background: rgba(var(--qs-glass-rgb),var(--qs-glass-opacity)); backdrop-filter: blur(var(--qs-glass-blur)) saturate(1.5); -webkit-backdrop-filter: blur(var(--qs-glass-blur)) saturate(1.5); box-shadow: inset 0 .5px 0 rgba(255,255,255,.6); }
-.ta-glass-scene[data-material='frosted'][data-theme='dark'] .ta-glass-optics { box-shadow: inset 0 .5px 0 rgba(255,255,255,.2); }
+/* 毛玻璃由场景层统一裁切，避免模糊层重复裁切圆角产生浅色边缘。 */
+.ta-glass-scene[data-material='frosted'] { overflow: hidden; }
+.ta-glass-scene[data-material='frosted'] .ta-glass-optics { border-radius: 0; background: rgba(var(--qs-glass-rgb),var(--qs-glass-opacity)); backdrop-filter: blur(var(--qs-glass-blur)) saturate(1.5); -webkit-backdrop-filter: blur(var(--qs-glass-blur)) saturate(1.5); }
 .ta-glass-scene[data-material='liquid'] .ta-glass-optics { background: rgba(var(--qs-glass-rgb),.025); backdrop-filter: blur(.25px) contrast(1.2) brightness(1.05) saturate(1.1); box-shadow: inset 0 -8px 20px rgba(0,0,0,.1); }
 .ta-glass-scene[data-material='liquid'][data-theme='dark'] .ta-glass-optics { background-color: rgba(var(--qs-glass-rgb),.48); }
 .ta-glass-readable { display: none; z-index: 1; background: rgba(var(--qs-glass-rgb),calc(var(--qs-glass-opacity) * .65)); backdrop-filter: blur(calc(var(--qs-glass-blur) * .25)); mask-size: 100% 100%; }

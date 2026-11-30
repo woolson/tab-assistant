@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>TabAssistant 升级提醒演示</title>
+    <style>
+      * { box-sizing: border-box; }
+      [hidden] { display: none !important; }
+      body { margin: 0; color: #263145; background: #f1f5fb; font: 14px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+      button, select { font: inherit; cursor: pointer; }
+      button:focus-visible, select:focus-visible { outline: 3px solid #2167f3; outline-offset: 3px; }
+      .demo { max-width: 1160px; margin: 0 auto; padding: 26px 24px 30px; }
+      .demo-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+      .demo-heading h1 { margin: 0 0 4px; font-size: 23px; letter-spacing: -.4px; }
+      .demo-heading p { margin: 0; color: #66738a; font-size: 13px; }
+      .reset { flex: none; padding: 7px 14px; color: #2167f3; background: #fff; border: 1px solid #d8e4f5; border-radius: 10px; }
+      .demo-controls { display: flex; align-items: center; flex: none; gap: 8px; }
+      .theme-control { display: flex; align-items: center; gap: 7px; color: #66738a; font-size: 12px; }
+      .theme-control select { padding: 8px 10px; color: #42618b; background: #fff; border: 1px solid #d8e4f5; border-radius: 10px; }
+      .steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 0 0 18px; padding: 0; list-style: none; }
+      .step { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 11px 13px; color: #7c8799; border: 1px solid #e0e7f1; border-radius: 12px; background: #f8faff; }
+      .step-number { display: grid; place-items: center; flex: none; width: 25px; height: 25px; color: #66738a; background: #e8edf5; border-radius: 50%; font-size: 12px; }
+      .step strong { display: block; font-size: 13px; font-weight: 600; }
+      .step small { display: block; font-size: 11px; }
+      .step.is-current { color: #2167f3; background: #fff; border-color: #a8c5f7; }
+      .step.is-current .step-number { color: #fff; background: #2167f3; }
+      .step.is-done { color: #27835a; }
+      .step.is-done .step-number { color: #27835a; background: #e3f4ec; }
+      .browser { position: relative; min-height: 710px; overflow: hidden; background: #fff; border: 1px solid #dce4ef; border-radius: 17px; box-shadow: 0 18px 55px rgba(52, 77, 114, .1); }
+      .tabs { display: flex; align-items: center; gap: 8px; height: 37px; padding: 0 14px; background: #e7edf6; }
+      .window-controls { display: flex; gap: 5px; margin-right: 8px; }
+      .window-controls i { width: 9px; height: 9px; background: #b8c4d5; border-radius: 50%; }
+      .browser-tab { align-self: end; min-width: 180px; max-width: 60%; padding: 7px 13px 5px; color: #4e5d74; background: #fff; border-radius: 10px 10px 0 0; font-size: 11px; }
+      .toolbar { position: relative; display: flex; align-items: center; gap: 11px; height: 52px; padding: 0 15px; border-bottom: 1px solid #e8edf5; }
+      .nav-arrows { color: #8290a4; letter-spacing: 8px; white-space: nowrap; }
+      .address { flex: 1; min-width: 0; padding: 5px 12px; color: #7a879a; background: #f2f5fa; border-radius: 20px; font-size: 11px; }
+      .extension-button { position: relative; display: grid; place-items: center; flex: none; width: 37px; height: 37px; padding: 4px; background: transparent; border: 0; border-radius: 8px; }
+      .extension-button:hover, .extension-button[aria-expanded="true"] { background: #eaf1ff; }
+      .extension-button img { width: 26px; height: 26px; }
+      .new-badge { position: absolute; right: -1px; bottom: 1px; min-width: 18px; height: 17px; padding: 0 3px; color: #fff; background: #2167f3; border: 1.5px solid #fff; border-radius: 5px; font-size: 10px; font-weight: 650; line-height: 14px; }
+      .toolbar-menu { color: #8290a4; font-size: 23px; }
+      .page { padding: 48px 40px; }
+      .page-heading { max-width: 560px; margin-bottom: 28px; }
+      .page-heading span { color: #7a879a; font-size: 11px; }
+      .page h2 { margin: 8px 0; color: #35445d; font-size: 25px; font-weight: 600; }
+      .page p { max-width: 490px; margin: 0; color: #8a96a8; font-size: 13px; }
+      .page-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+      .page-card { min-height: 145px; padding: 18px; border: 1px solid #e6edf5; border-radius: 13px; background: #fbfcff; }
+      .page-card strong { display: block; margin-bottom: 15px; color: #66738a; font-size: 12px; font-weight: 500; }
+      .placeholder-line { height: 6px; margin: 13px 0; background: #e8eef7; border-radius: 6px; }
+      .placeholder-line:nth-child(odd) { width: 72%; }
+      .icon-callout { position: absolute; top: 105px; right: 23px; max-width: 250px; padding: 14px 17px; color: #2167f3; background: #eff5ff; border: 1px solid #bed3f8; border-radius: 12px; box-shadow: 0 5px 15px rgba(50, 89, 152, .05); }
+      .icon-callout::before { position: absolute; top: -7px; right: 40px; width: 12px; height: 12px; content: ""; background: #eff5ff; border-top: 1px solid #bed3f8; border-left: 1px solid #bed3f8; transform: rotate(45deg); }
+      .icon-callout strong { display: block; font-size: 13px; }
+      .icon-callout p { margin: 4px 0 0; color: #5c7395; font-size: 12px; }
+      .popup-layer { position: absolute; z-index: 3; inset: 89px 0 0; background: rgba(24, 44, 76, .04); }
+      .popup-shell { position: absolute; top: 8px; right: 14px; width: min(800px, calc(100% - 28px)); height: 600px; max-height: calc(100% - 16px); overflow: hidden; background: #f5f7fb; border: 1px solid #cdd9e9; border-radius: 12px; box-shadow: 0 16px 48px rgba(25, 47, 80, .2); }
+      iframe { display: block; width: 100%; height: 100%; border: 0; }
+      .demo-status { display: flex; align-items: flex-start; gap: 9px; min-height: 54px; margin-top: 14px; padding: 12px 15px; color: #4a607f; background: #e9f0fb; border-radius: 10px; font-size: 13px; }
+      .status-dot { flex: none; width: 7px; height: 7px; margin-top: 7px; background: #2167f3; border-radius: 50%; }
+      .demo-footnote { margin: 10px 0 0; color: #8490a2; font-size: 11px; text-align: center; }
+      html[data-theme="dark"] { color-scheme: dark; }
+      html[data-theme="light"] { color-scheme: light; }
+      [data-theme="dark"] body { color: #d9e4f5; background: #0f1724; }
+      [data-theme="dark"] .demo-heading p, [data-theme="dark"] .theme-control { color: #a2b2c9; }
+      [data-theme="dark"] .reset, [data-theme="dark"] .theme-control select { color: #a7c5ff; background: #1b2940; border-color: #34445a; }
+      [data-theme="dark"] .step { color: #8f9fb5; background: #141f30; border-color: #283a51; }
+      [data-theme="dark"] .step-number { color: #9eafc9; background: #25334b; }
+      [data-theme="dark"] .step.is-current { color: #a6c8ff; background: #1d2e49; border-color: #4b78be; }
+      [data-theme="dark"] .step.is-current .step-number { color: #fff; background: #2b6fec; }
+      [data-theme="dark"] .step.is-done { color: #83c5a4; }
+      [data-theme="dark"] .step.is-done .step-number { color: #83c5a4; background: #1b3a33; }
+      [data-theme="dark"] .browser { background: #101a2b; border-color: #2a3b55; box-shadow: 0 18px 55px rgba(0, 0, 0, .3); }
+      [data-theme="dark"] .tabs { background: #172338; }
+      [data-theme="dark"] .window-controls i { background: #536279; }
+      [data-theme="dark"] .browser-tab { color: #cbd8ed; background: #1d2b41; }
+      [data-theme="dark"] .toolbar { border-color: #2a3b55; }
+      [data-theme="dark"] .address { color: #92a5c3; background: #1e2d44; }
+      [data-theme="dark"] .extension-button:hover, [data-theme="dark"] .extension-button[aria-expanded="true"] { background: #263e5e; }
+      [data-theme="dark"] .new-badge { border-color: #101a2b; }
+      [data-theme="dark"] .page-heading span, [data-theme="dark"] .page p { color: #909fb8; }
+      [data-theme="dark"] .page h2 { color: #d3def0; }
+      [data-theme="dark"] .page-card { background: #152136; border-color: #2a3a52; }
+      [data-theme="dark"] .page-card strong { color: #a2b2c9; }
+      [data-theme="dark"] .placeholder-line { background: #25364f; }
+      [data-theme="dark"] .icon-callout { color: #99c1ff; background: #152c4c; border-color: #355b8b; }
+      [data-theme="dark"] .icon-callout::before { background: #152c4c; border-color: #355b8b; }
+      [data-theme="dark"] .icon-callout p { color: #a2b9d9; }
+      [data-theme="dark"] .popup-layer { background: rgba(0, 0, 0, .12); }
+      [data-theme="dark"] .popup-shell { background: #101722; border-color: #334764; box-shadow: 0 16px 48px rgba(0, 0, 0, .4); }
+      [data-theme="dark"] .demo-status { color: #b3c7e3; background: #1a2c48; }
+      [data-theme="dark"] .demo-footnote { color: #8495ae; }
+      @media (max-width: 650px) {
+        .demo { padding: 18px 12px; }
+        .demo-heading { flex-wrap: wrap; }
+        .demo-heading h1 { font-size: 19px; }
+        .demo-heading p { font-size: 11px; }
+        .reset { padding: 6px 10px; font-size: 12px; }
+        .steps { gap: 6px; }
+        .step { flex-direction: column; align-items: flex-start; gap: 5px; padding: 9px; }
+        .step strong { font-size: 11px; }
+        .step small { font-size: 10px; }
+        .browser { min-height: 690px; }
+        .page { padding: 45px 24px; }
+        .page-cards { grid-template-columns: 1fr; }
+        .page-card:not(:first-child) { display: none; }
+        .nav-arrows { display: none; }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="demo">
+      <header class="demo-heading">
+        <div><h1>用户升级后，会看到什么？</h1><p>演示：TabAssistant 从 v1.5.1 更新到 v1.7.0。</p></div>
+        <div class="demo-controls">
+          <label class="theme-control" for="demo-theme">主题<select id="demo-theme"><option value="system">跟随系统</option><option value="light">亮色</option><option value="dark">暗色</option></select></label>
+          <button id="reset" class="reset" type="button">重新演示</button>
+        </div>
+      </header>
+      <ol class="steps" aria-label="升级提醒流程">
+        <li class="step is-current" id="step-1"><span class="step-number">1</span><div><strong>升级完成</strong><small>图标显示“新”</small></div></li>
+        <li class="step" id="step-2"><span class="step-number">2</span><div><strong>点击插件图标</strong><small>查看本次更新介绍</small></div></li>
+        <li class="step" id="step-3"><span class="step-number">3</span><div><strong>点击“知道了”</strong><small>角标消失，可随时回看</small></div></li>
+      </ol>
+      <section class="browser" aria-label="模拟浏览器窗口">
+        <div class="tabs" aria-hidden="true"><div class="window-controls"><i></i><i></i><i></i></div><div class="browser-tab">正在浏览的页面</div></div>
+        <div class="toolbar">
+          <span class="nav-arrows" aria-hidden="true">‹ › ↻</span>
+          <div class="address" aria-hidden="true">work.example.com</div>
+          <button id="extension-button" class="extension-button" type="button" title="TabAssistant · 已更新至 v1.7.0，点击查看新功能" aria-label="打开 TabAssistant，查看新增功能" aria-expanded="false" aria-controls="popup-layer">
+            <img src="/icon-34.png" alt="TabAssistant" /><span id="new-badge" class="new-badge" aria-hidden="true">新</span>
+          </button>
+          <span class="toolbar-menu" aria-hidden="true">⋮</span>
+        </div>
+        <div class="page" aria-hidden="true">
+          <div class="page-heading"><span>日常浏览示例</span><h2>继续手头的工作</h2><p>扩展升级后，浏览中的页面照常显示。右上角的“新”角标提醒你查看新增功能。</p></div>
+          <div class="page-cards"><div class="page-card"><strong>正在处理</strong><div class="placeholder-line"></div><div class="placeholder-line"></div><div class="placeholder-line"></div></div><div class="page-card"><strong>参考资料</strong><div class="placeholder-line"></div><div class="placeholder-line"></div></div><div class="page-card"><strong>稍后阅读</strong><div class="placeholder-line"></div><div class="placeholder-line"></div></div></div>
+        </div>
+        <aside id="callout" class="icon-callout"><strong>点这个带“新”的图标</strong><p>首次打开插件时，会展示本次更新介绍。</p></aside>
+        <div id="popup-layer" class="popup-layer" hidden>
+          <div class="popup-shell"><iframe id="plugin-frame" title="TabAssistant 插件与更新介绍" src="about:blank"></iframe></div>
+        </div>
+      </section>
+      <div class="demo-status" role="status" aria-live="polite"><span class="status-dot" aria-hidden="true"></span><span id="status-text">点击右上角带“新”的插件图标，开始体验。</span></div>
+      <p class="demo-footnote">工具栏为流程演示；弹窗内使用当前版本的更新介绍与“关于”页面。</p>
+    </main>
+    <script>
+      const button = document.getElementById('extension-button');
+      const badge = document.getElementById('new-badge');
+      const layer = document.getElementById('popup-layer');
+      const frame = document.getElementById('plugin-frame');
+      const callout = document.getElementById('callout');
+      const status = document.getElementById('status-text');
+      const themeControl = document.getElementById('demo-theme');
+      const systemTheme = window.matchMedia('(prefers-color-scheme: dark)');
+      const requestedTheme = new URLSearchParams(location.search).get('theme');
+      let themeMode = ['light', 'dark', 'system'].includes(requestedTheme) ? requestedTheme : 'system';
+      let unread = true;
+      let popupOpen = false;
+      let observer;
+      let sawUpdateDialog = false;
+      let pendingFrame = 0;
+
+      function resolvedTheme() {
+        return themeMode === 'system' ? (systemTheme.matches ? 'dark' : 'light') : themeMode;
+      }
+
+      function applyTheme() {
+        document.documentElement.dataset.theme = resolvedTheme();
+        if (popupOpen) openPopup();
+      }
+
+      function setStep(number) {
+        for (let step = 1; step <= 3; step += 1) {
+          const item = document.getElementById('step-' + step);
+          item.classList.toggle('is-current', step === number);
+          item.classList.toggle('is-done', step < number);
+          if (step === number) item.setAttribute('aria-current', 'step');
+          else item.removeAttribute('aria-current');
+        }
+      }
+
+      function updateToolbar() {
+        badge.hidden = !unread;
+        button.title = unread ? 'TabAssistant · 已更新至 v1.7.0，点击查看新功能' : 'TabAssistant';
+        button.setAttribute('aria-label', unread ? '打开 TabAssistant，查看新增功能' : '打开 TabAssistant');
+        button.setAttribute('aria-expanded', String(popupOpen));
+        callout.hidden = popupOpen || !unread;
+      }
+
+      function stopObserving() {
+        observer?.disconnect();
+        observer = undefined;
+        cancelAnimationFrame(pendingFrame);
+      }
+
+      function closePopup() {
+        stopObserving();
+        popupOpen = false;
+        layer.hidden = true;
+        frame.src = 'about:blank';
+        updateToolbar();
+        setStep(unread ? 1 : 3);
+        status.textContent = unread
+          ? '尚未关闭更新介绍，“新”角标继续保留；再次点击图标仍能看到介绍。'
+          : '“新”角标已消失。再次点击图标，会直接进入插件；需要回看时，打开“关于 → 本次更新亮点”。';
+        button.focus();
+      }
+
+      function openPopup() {
+        stopObserving();
+        sawUpdateDialog = false;
+        popupOpen = true;
+        layer.hidden = false;
+        updateToolbar();
+        setStep(unread ? 2 : 3);
+        status.textContent = unread
+          ? '现在展示的就是升级后首次打开插件时的更新介绍。可以切换三项功能，然后点击“知道了”。'
+          : '这次打开不会再自动弹出更新介绍。你可以从“关于”页的“本次更新亮点”再次查看。';
+        frame.src = '/popup.html?page=about&lang=zh-CN&theme=' + resolvedTheme() + (unread ? '&guide=update' : '');
+      }
+
+      function dialogVisible(dialog) {
+        if (!dialog || !dialog.isConnected || !dialog.getClientRects().length) return false;
+        for (let node = dialog; node && node.nodeType === 1; node = node.parentElement) {
+          const style = frame.contentWindow.getComputedStyle(node);
+          if (style.display === 'none' || style.visibility === 'hidden') return false;
+        }
+        return true;
+      }
+
+      function checkDialog() {
+        if (!popupOpen || !unread) return;
+        const visible = dialogVisible(frame.contentDocument?.querySelector('[role="dialog"]'));
+        if (visible) sawUpdateDialog = true;
+        else if (sawUpdateDialog) {
+          unread = false;
+          updateToolbar();
+          setStep(3);
+          status.textContent = '已关闭更新介绍，右上角“新”角标随即消失。同一版本不会再次自动提醒；“关于 → 本次更新亮点”可以回看。';
+        }
+      }
+
+      frame.addEventListener('load', () => {
+        stopObserving();
+        if (!popupOpen || !frame.contentDocument?.body) return;
+        observer = new MutationObserver(() => {
+          cancelAnimationFrame(pendingFrame);
+          pendingFrame = requestAnimationFrame(checkDialog);
+        });
+        observer.observe(frame.contentDocument.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'aria-hidden'] });
+        checkDialog();
+      });
+      button.addEventListener('click', () => popupOpen ? closePopup() : openPopup());
+      layer.addEventListener('click', event => { if (event.target === layer) closePopup(); });
+      document.addEventListener('keydown', event => { if (event.key === 'Escape' && popupOpen) closePopup(); });
+      document.getElementById('reset').addEventListener('click', () => {
+        stopObserving();
+        unread = true;
+        popupOpen = false;
+        layer.hidden = true;
+        frame.src = 'about:blank';
+        updateToolbar();
+        setStep(1);
+        status.textContent = '演示已重置。点击右上角带“新”的插件图标，重新体验。';
+        button.focus();
+      });
+      themeControl.value = themeMode;
+      themeControl.addEventListener('change', () => {
+        themeMode = themeControl.value;
+        applyTheme();
+      });
+      systemTheme.addEventListener('change', () => { if (themeMode === 'system') applyTheme(); });
+      applyTheme();
+    </script>
+  </body>
+</html>

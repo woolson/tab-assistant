@@ -1,149 +1,97 @@
-import React, { useCallback, useState } from 'react';
-import { Button, Drawer, message } from 'antd';
+import React, { useState } from 'react';
+import { Button, Drawer } from 'antd';
 import {
   ArrowRightOutlined,
-  ExportOutlined,
-  ImportOutlined,
   LinkOutlined,
-  SafetyCertificateOutlined,
 } from '@ant-design/icons';
-import FileSaver from 'file-saver';
 import Logo from '@/assets/img/icon.svg';
+import FocusedBrowsingWordmark from '@/assets/img/focused-browsing.svg';
 import PageHeader from '../PageHeader';
-import { StorageKeyEnum } from '@/common/const';
 import { openLink } from '@/common';
 import { useI18n } from '@/common/i18n';
-import { chooseSettingsFile, importSettingsFile, openSettingsImportPage, SettingsTransferError } from '@/common/settingsTransfer';
-import type { ThemeMode } from '@/pages/Background/types';
-import type { ExtensionSurface } from '../index';
 import PackageJson from '../../../../package.json';
+import AboutFeatures from './AboutFeatures';
+import { CURRENT_RELEASE, RELEASE_170 } from '@/common/releaseNotes';
+import ReleaseHighlights from '../WhatsNew/ReleaseHighlights';
 import './style.less';
 
 const WEB_STORE_URL = 'https://chromewebstore.google.com/detail/obdaljfdjocbdmpofhncldmfppjeemda';
+const WEBSITE_URL = 'https://blog.woolson.site/tab-assistant/';
 const REPOSITORY_URL = 'https://github.com/woolson/tab-assistant';
 const FEEDBACK_URL = `${REPOSITORY_URL}/issues`;
 
-const canUseStorage = () => typeof chrome !== 'undefined' && Boolean(chrome.storage?.sync);
-const isThemeMode = (value: unknown): value is ThemeMode => (
-  value === 'system' || value === 'light' || value === 'dark'
-);
-
-export const About: React.FC<{
-  onThemeModeChange: (themeMode: ThemeMode) => void;
-  surface: ExtensionSurface;
-}> = ({ onThemeModeChange, surface }) => {
-  const { setLanguage, t } = useI18n();
+export const About: React.FC<{ isDarkMode: boolean; onShowWhatsNew: () => void }> = ({ isDarkMode, onShowWhatsNew }) => {
+  const { t, language } = useI18n();
   const [showChangeLog, setShowChangeLog] = useState(false);
-  const [importing, setImporting] = useState(false);
-  const [importStatus, setImportStatus] = useState<{ error: boolean; text: string }>();
-
-  const exportSetting = useCallback(async () => {
-    const storage = canUseStorage()
-      ? await chrome.storage.sync.get([StorageKeyEnum.RULES, StorageKeyEnum.SETTING])
-      : {};
-    const blob = new Blob([JSON.stringify(storage, null, 2)], { type: 'application/json' });
-    FileSaver.saveAs(blob, 'tab-assistant-setting.json');
-    message.success(t('settingsSaved'));
-  }, [t]);
-
-  const importSetting = useCallback(async () => {
-    if (importing) return;
-    setImporting(true);
-    setImportStatus(undefined);
-    try {
-      if (await openSettingsImportPage(surface, window.location.search)) return;
-      const file = await chooseSettingsFile();
-      if (!file) return;
-      const data = await importSettingsFile(file);
-      const importedLanguage = data.TA_SETTING?.language;
-      if (importedLanguage) setLanguage(importedLanguage);
-      const importedTheme = data.TA_SETTING?.theme;
-      if (isThemeMode(importedTheme)) onThemeModeChange(importedTheme);
-      const text = t('settingsImportSuccess');
-      setImportStatus({ error: false, text });
-      message.success(text);
-    } catch (error) {
-      let text = t('settingsImportFailed');
-      if (error instanceof SettingsTransferError) {
-        if (error.code === 'format' || error.code === 'regexp') text = t('settingsImportInvalidField', { field: error.field });
-        else if (error.code === 'json') text = t('settingsImportInvalidJson');
-        else if (error.code === 'size') text = t('settingsImportTooLarge');
-        else if (error.code === 'read') text = t('settingsImportReadFailed');
-        else if (error.code === 'save') text = t('settingsImportSaveFailed');
-        else if (error.code === 'apply') text = t('settingsImportApplyFailed');
-      }
-      setImportStatus({ error: true, text });
-      message.error(text);
-    } finally { setImporting(false); }
-  }, [importing, onThemeModeChange, setLanguage, surface, t]);
 
   return (
     <section className="popup-screen about-screen">
-      <PageHeader title={t('aboutPageTitle')} subtitle={t('aboutPageDescription')} />
+      <PageHeader title={t('aboutPageTitle')} />
 
       <div className="about-layout">
         <div className="about-brand-panel">
-          <img src={Logo} alt="" className="about-logo" />
-          <h2>{t('appTitle')}</h2>
-          <p>{t('appDescription')}</p>
-
-          <div className="about-privacy">
-            <SafetyCertificateOutlined />
-            <span>{t('privacyLocal')}</span>
+          <h2 className="about-tagline">
+            {language === 'zh-CN' ? (
+              <img
+                className="about-tagline-art"
+                src={FocusedBrowsingWordmark}
+                alt={t('focusedBrowsing')}
+              />
+            ) : t('focusedBrowsing')}
+          </h2>
+          <div className="about-brand-identity">
+            <img src={Logo} alt="" className="about-logo" />
+            <p>{t('appTitle')}</p>
           </div>
-
-          <div className="about-transfer-actions">
-            <Button icon={<ExportOutlined />} onClick={exportSetting}>
-              {t('exportRulesSettings')}
-            </Button>
-            <Button icon={<ImportOutlined />} loading={importing} onClick={() => void importSetting()}>
-              {t('importRulesSettings')}
-            </Button>
-          </div>
-          <p className="about-transfer-hint">{t(surface === 'popup' && new URLSearchParams(window.location.search).get('transfer') !== 'import' ? 'settingsImportOpenPageHint' : 'settingsImportPageHint')}</p>
-          {importStatus && <p className={`about-transfer-status${importStatus.error ? ' is-error' : ''}`} role={importStatus.error ? 'alert' : 'status'}>{importStatus.text}</p>}
         </div>
 
         <aside className="about-release-panel">
           <span className="about-release-label">{t('currentVersion')}</span>
           <strong>v{PackageJson.version}</strong>
-          <time dateTime="2026-10-24">2026-10-24</time>
+          <time dateTime={CURRENT_RELEASE.date}>{CURRENT_RELEASE.date}</time>
 
-          <Button
-            type="link"
-            className="about-changelog-link"
-            onClick={() => setShowChangeLog(true)}
-          >
-            {t('viewChangelog')} <ArrowRightOutlined />
-          </Button>
-
-          <div className="about-link-list">
-            <button type="button" onClick={() => openLink(REPOSITORY_URL)}>
-              <span>{t('author').replace('：', '').replace(': ', '')}</span>
-              <span>Woolson Lee</span>
-              <LinkOutlined />
-            </button>
-            <button type="button" onClick={() => openLink(FEEDBACK_URL)}>
-              <span>{t('feedback')}</span>
-              <span />
-              <LinkOutlined />
-            </button>
-            <button type="button" onClick={() => openLink(WEB_STORE_URL)}>
-              <span>{t('chromeWebStore')}</span>
-              <span />
-              <LinkOutlined />
-            </button>
+          <div className="about-release-actions">
+            <Button type="link" className="about-changelog-link" onClick={onShowWhatsNew}>
+              {t('updateNoticeReplay')} <ArrowRightOutlined />
+            </Button>
+            <Button
+              type="link"
+              className="about-changelog-link"
+              onClick={() => setShowChangeLog(true)}
+            >
+              {t('viewChangelog')} <ArrowRightOutlined />
+            </Button>
           </div>
         </aside>
+
+        <div className="about-link-list">
+          <button type="button" onClick={() => openLink(WEBSITE_URL)}>
+            <span>{t('officialWebsite')}</span>
+            <LinkOutlined />
+          </button>
+          <button type="button" onClick={() => openLink(REPOSITORY_URL)}>
+            <span>{t('author').replace('：', '').replace(': ', '')}</span>
+            <span className="about-author-name">Woolson Lee</span>
+            <LinkOutlined />
+          </button>
+          <button type="button" onClick={() => openLink(FEEDBACK_URL)}>
+            <span>{t('feedback')}</span>
+            <LinkOutlined />
+          </button>
+          <button type="button" onClick={() => openLink(WEB_STORE_URL)}>
+            <span>{t('chromeWebStore')}</span>
+            <LinkOutlined />
+          </button>
+        </div>
       </div>
 
-      <footer className="about-footer">{t('focusedBrowsing')}</footer>
+      <AboutFeatures />
 
       <Drawer
-        rootClassName="changelog-drawer"
+        rootClassName={`changelog-drawer${isDarkMode ? ' is-dark' : ''}`}
         title={t('changelog')}
         open={showChangeLog}
-        width={318}
+        width="60%"
         onClose={() => setShowChangeLog(false)}
       >
         <div className="release-timeline">
@@ -151,15 +99,27 @@ export const About: React.FC<{
             <span className="release-node" />
             <div className="release-heading">
               <div>
-                <h3>v1.7.0</h3>
-                <time>2026-10-24</time>
+                <h3>v{CURRENT_RELEASE.version}</h3>
+                <time dateTime={CURRENT_RELEASE.date}>{CURRENT_RELEASE.date}</time>
               </div>
               <span className="release-badge release-badge-current">{t('currentVersionBadge')}</span>
             </div>
-            <h4>{t('newFeature').replace('：', '').replace(':', '')}</h4>
+            <ReleaseHighlights highlights={CURRENT_RELEASE.highlights} />
+          </section>
+
+          <section className="release-entry">
+            <span className="release-node" />
+            <div className="release-heading">
+              <div>
+                <h3>v{RELEASE_170.version}</h3>
+                <time dateTime={RELEASE_170.date}>{RELEASE_170.date}</time>
+              </div>
+            </div>
+            <ReleaseHighlights highlights={RELEASE_170.highlights} />
+            <h4>{t('etc').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1701')}</li>
-              <li>{t('changelog1702')}</li>
+              <li><strong>{t('changelog1707Title')}</strong> {t('changelog1707')}</li>
+              <li><strong>{t('changelog1708Title')}</strong> {t('changelog1708')}</li>
             </ul>
           </section>
 
@@ -174,11 +134,11 @@ export const About: React.FC<{
             </div>
             <h4>{t('newFeature').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1601')}</li>
+              <li><strong>{t('changelog1601Title')}</strong> {t('changelog1601')}</li>
             </ul>
             <h4>{t('etc').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1602')}</li>
+              <li><strong>{t('changelog1602Title')}</strong> {t('changelog1602')}</li>
             </ul>
           </section>
 
@@ -193,11 +153,11 @@ export const About: React.FC<{
             </div>
             <h4>{t('bugFixes').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1511')}</li>
+              <li><strong>{t('changelog1511Title')}</strong> {t('changelog1511')}</li>
             </ul>
             <h4>{t('etc').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1512')}</li>
+              <li><strong>{t('changelog1512Title')}</strong> {t('changelog1512')}</li>
             </ul>
           </section>
 
@@ -212,12 +172,12 @@ export const About: React.FC<{
             </div>
             <h4>{t('newFeature').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1501')}</li>
-              <li>{t('changelog1502')}</li>
+              <li><strong>{t('changelog1501Title')}</strong> {t('changelog1501')}</li>
+              <li><strong>{t('changelog1502Title')}</strong> {t('changelog1502')}</li>
             </ul>
             <h4>{t('etc').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1503')}</li>
+              <li><strong>{t('changelog1503Title')}</strong> {t('changelog1503')}</li>
             </ul>
           </section>
 
@@ -232,7 +192,7 @@ export const About: React.FC<{
             </div>
             <h4>{t('etc').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1431')}</li>
+              <li><strong>{t('changelog1431Title')}</strong> {t('changelog1431')}</li>
             </ul>
           </section>
 
@@ -247,12 +207,12 @@ export const About: React.FC<{
             </div>
             <h4>{t('newFeature').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1411')}</li>
-              <li>{t('changelog1412')}</li>
+              <li><strong>{t('changelog1411Title')}</strong> {t('changelog1411')}</li>
+              <li><strong>{t('changelog1412Title')}</strong> {t('changelog1412')}</li>
             </ul>
             <h4>{t('etc').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1413')}</li>
+              <li><strong>{t('changelog1413Title')}</strong> {t('changelog1413')}</li>
             </ul>
           </section>
 
@@ -267,8 +227,8 @@ export const About: React.FC<{
             </div>
             <h4>{t('bugFixes').replace('：', '').replace(':', '')}</h4>
             <ul>
-              <li>{t('changelog1331')}</li>
-              <li>{t('changelog1332')}</li>
+              <li><strong>{t('changelog1331Title')}</strong> {t('changelog1331')}</li>
+              <li><strong>{t('changelog1332Title')}</strong> {t('changelog1332')}</li>
             </ul>
           </section>
 
@@ -282,7 +242,7 @@ export const About: React.FC<{
               <span className="release-badge">{t('newFeature').replace('：', '')}</span>
             </div>
             <ul>
-              <li>{t('changelog1321')}</li>
+              <li><strong>{t('changelog1321Title')}</strong> {t('changelog1321')}</li>
             </ul>
           </section>
 
@@ -296,9 +256,9 @@ export const About: React.FC<{
               <span className="release-badge">{t('newFeature').replace('：', '')}</span>
             </div>
             <ul>
-              <li>{t('changelog1301')}</li>
-              <li>{t('changelog1302')}</li>
-              <li>{t('changelog1303')}</li>
+              <li><strong>{t('changelog1301Title')}</strong> {t('changelog1301')}</li>
+              <li><strong>{t('changelog1302Title')}</strong> {t('changelog1302')}</li>
+              <li><strong>{t('changelog1303Title')}</strong> {t('changelog1303')}</li>
             </ul>
           </section>
 

@@ -1,12 +1,13 @@
 import type { AiApiConfig } from "../../common/aiApi"
 import type { QuickSearchMaterial } from '../../common/quickSearchAppearance'
+import type { GroupingConditions } from '../../common/groupingRules'
 export type GroupColorEnum = chrome.tabGroups.ColorEnum
 export type Language = 'zh-CN' | 'en-US'
 export type ThemeMode = 'system' | 'light' | 'dark'
 export type ToolbarEntryMode = 'popup' | 'sidepanel'
 
 /** 规则信息 */
-export interface RuleItem {
+interface RuleInfo {
   key?: string | number;
   /** 规则Id */
   ruleId: string
@@ -14,17 +15,20 @@ export interface RuleItem {
   name: string
   /** 分组名称，默认和规则保持一致 */
   groupTitle: string
+  /** 老规则没有此字段时默认启用 */
+  enabled?: boolean
   /** 分组优先级 */
   priority: number
   /** 分组颜色 */
   groupColor?: GroupColorEnum
-  /** 匹配模式 */
-  matchType: MatchTypeEnum
-  /** 匹配规则内容 */
-  matchContent: string
   /** 分组所在排序 */
   sortIndex: number
 }
+
+export type RuleItem = RuleInfo & (
+  | { matchType: MatchTypeEnum.Domain | MatchTypeEnum.RegExp; matchContent: string }
+  | { matchType: MatchTypeEnum.Condition } & GroupingConditions
+)
 
 export interface NameMap {
   [key: string]: string
@@ -33,9 +37,11 @@ export interface NameMap {
 /** 匹配模式 */
 export enum MatchTypeEnum {
   /** 域名匹配 */
-  Domain,
+  Domain = 0,
   /** 正则匹配 */
-  RegExp,
+  RegExp = 1,
+  /** 条件匹配 */
+  Condition = 2,
 }
 
 /** 标签分组 */

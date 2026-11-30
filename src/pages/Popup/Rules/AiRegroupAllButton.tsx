@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Modal, message } from 'antd';
+import { Button, Modal, Tooltip, message } from 'antd';
 import { ReloadOutlined } from '@ant-design/icons';
 import {
   AI_REGROUP_JOB_KEY, AI_REGROUP_STATUS_MESSAGE, START_AI_REGROUP_MESSAGE,
@@ -62,14 +62,14 @@ const AiRegroupAllButton: React.FC<{ active: boolean }> = ({ active }) => {
   const statusKey: TranslationKey = job?.stopReason === 'api-failures' ? 'aiRegroupStoppedOnErrors' : job?.state === 'running' ? 'aiRegroupProgress'
     : job?.state === 'completed' ? 'aiRegroupCompleted'
       : job?.state === 'interrupted' ? 'aiRegroupInterrupted' : 'aiRegroupFailed';
+  const statusText = job ? t(statusKey, { completed: job.completed, total: job.total, skipped: job.skipped, failed: job.failed }) : '';
 
   return (
     <div className="ai-regroup-action">
-      <Button icon={<ReloadOutlined />} loading={running} disabled={!active || loadingStatus}
-        onClick={() => setConfirming(true)}>{t('aiRegroupAll')}</Button>
-      {job && <span className="ai-regroup-status" role="status" aria-live="polite">
-        {t(statusKey, { completed: job.completed, total: job.total, skipped: job.skipped, failed: job.failed })}
-      </span>}
+      <Tooltip title={statusText} rootClassName="ai-regroup-tooltip" placement="top" trigger={['hover', 'focus']}>
+        <Button icon={<ReloadOutlined />} loading={running} disabled={!active || loadingStatus}
+          onClick={() => setConfirming(true)}>{t('aiRegroupAll')}</Button>
+      </Tooltip>
       <Modal title={t('aiRegroupConfirmTitle')} open={confirming} confirmLoading={starting}
         okText={t('aiRegroupConfirm')} cancelText={t('cancel')} onOk={() => void start()}
         cancelButtonProps={{ disabled: starting }} okButtonProps={{ disabled: !active || job?.state === 'running' }}

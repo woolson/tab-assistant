@@ -1,0 +1,37 @@
+.ant-tooltip {
+  --ta-tooltip-rgb: 246, 249, 255;
+  --ta-tooltip-text: #1d2a40;
+  --ta-tooltip-border: rgba(78, 98, 132, .13);
+  --ta-tooltip-shadow: 0 6px 20px rgba(30, 45, 75, .12), inset 0 .5px 0 rgba(255, 255, 255, .5);
+  --ta-tooltip-background: rgba(var(--ta-tooltip-rgb), var(--ta-tooltip-opacity, .72));
+}
+
+:root[data-theme='dark'] .ant-tooltip {
+  --ta-tooltip-rgb: 20, 26, 39;
+  --ta-tooltip-text: #f0f4fc;
+  --ta-tooltip-border: rgba(223, 234, 255, .13);
+  --ta-tooltip-shadow: 0 6px 20px rgba(0, 0, 0, .24), inset 0 .5px 0 rgba(255, 255, 255, .1);
+}
+
+.ant-tooltip .ant-tooltip-inner {
+  border: .5px solid var(--ta-tooltip-border);
+  backdrop-filter: blur(var(--ta-tooltip-blur, 24px)) saturate(1.5);
+  -webkit-backdrop-filter: blur(var(--ta-tooltip-blur, 24px)) saturate(1.5);
+}
+
+.ant-tooltip .ant-tooltip-arrow::before {
+  backdrop-filter: blur(var(--ta-tooltip-blur, 24px)) saturate(1.5);
+  -webkit-backdrop-filter: blur(var(--ta-tooltip-blur, 24px)) saturate(1.5);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .ant-tooltip {
+    --ta-tooltip-background: rgb(var(--ta-tooltip-rgb));
+  }
+}
+
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .ant-tooltip {
+    --ta-tooltip-background: rgb(var(--ta-tooltip-rgb));
+  }
+}

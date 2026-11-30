@@ -1,0 +1,34 @@
+TabAssistant 1.7.0
+
+更新亮点
+
+1. 快捷搜索
+跨窗口查找已打开的标签页、收藏夹和历史记录，用键盘选择并打开结果。macOS 默认快捷键为 ⌘ + ⇧ + K，Windows / Linux 为 Alt + Shift + K；也可在设置中查看实际绑定。
+
+2. 自动关闭与锁定保护
+可自动关闭超过设定时长未访问的标签页，减少页面堆积。重要标签页或整个分组可加锁，防止被自动关闭，锁定后仍可手动关闭。自动关闭默认停用，可在设置中开启并调整时长。
+
+3. 界面更新
+支持亮色、暗色和跟随系统；快捷搜索提供经典与毛玻璃外观。更新介绍配有明暗两套示意图。
+
+升级后，工具栏图标会显示“新”角标，首次打开扩展时显示功能介绍；确认后清除提醒。
+
+发布对象
+扩展 ID：obdaljfdjocbdmpofhncldmfppjeemda
+安装包：tab-assistant-1.7.0.zip
+开发者后台：https://chrome.google.com/webstore/devconsole/
+商店页面：https://chromewebstore.google.com/detail/obdaljfdjocbdmpofhncldmfppjeemda
+隐私政策：https://github.com/woolson/tab-assistant/blob/gh-pages/PRIVACY.md
+
+发布包校验
+文件数：38
+文件大小：6823050 字节
+SHA-256：13d624e46150a3770f6cb575a0647ce81a46e3b427e4ffcaf874c850970ca6fe
+验证：334 项测试、类型检查、生产构建及 ZIP 完整性检查通过。
+此发布包不声明暂未开放的 AI 功能所需的 webNavigation 和全站可选访问权限。
+
+提交路径
+在开发者后台打开 TabAssistant → 软件包 → 上传新软件包，选择同目录 ZIP。确认软件包版本为 1.7.0，保存并提交审核；需要审核通过后自动上架时，选择对应的自动发布选项。
+
+提交结果
+2026 年 11 月 22 日已完成上传并提交审核，后台回读状态为“待审核”，已选择审核通过后自动发布。提交回执见 tab-assistant-1.7.0-submitted.png，详细记录见 tab-assistant-1.7.0-submission.json。

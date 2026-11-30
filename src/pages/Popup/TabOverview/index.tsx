@@ -11,18 +11,29 @@ import {
 import {
   CloseOutlined,
   DeleteOutlined,
-  DownCircleOutlined,
-  DownOutlined,
   GlobalOutlined,
+  LockOutlined,
   PushpinOutlined,
   RightCircleOutlined,
   RightOutlined,
+  SaveOutlined,
   SearchOutlined,
   SoundOutlined,
+  UnlockOutlined,
 } from '@ant-design/icons';
 import PageHeader from '../PageHeader';
 import './style.less';
 import { TranslationKey, useI18n } from '@/common/i18n';
+import { StorageKeyEnum } from '@/common/const';
+import { FEATURE_FLAGS } from '@/common/features';
+import { requestSavedTabGroup, SAVE_TAB_GROUP_RULE } from '@/common/savedTabGroups';
+import {
+  AUTO_CLOSE_LOCKS_KEY,
+  AutoCloseLocks,
+  EMPTY_AUTO_CLOSE_LOCKS,
+  getAutoCloseLocks,
+  setAutoCloseLock,
+} from '@/common/autoCloseLocks';
 
 type RowType = 'group' | 'tab';
 
@@ -228,6 +239,9 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel' }> = ({ surface = 
   const [batchMode, setBatchMode] = useState(false);
   const [query, setQuery] = useState('');
   const [recentlyClosedTab, setRecentlyClosedTab] = useState<ClosedTabSnapshot>();
+  const [autoCloseEnabled, setAutoCloseEnabled] = useState(false);
+  const [autoCloseLocks, setAutoCloseLocks] = useState<AutoCloseLocks>();
+  const [savingGroupId, setSavingGroupId] = useState<number>();
   const initializedRef = useRef(false);
   const restoreTimerRef = useRef<number>();
 
@@ -496,6 +510,25 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel' }> = ({ surface = 
     if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true });
   }, []);
 
+  const handleSaveGroup = async (groupId: number) => {
+    if (savingGroupId !== undefined) return;
+    setSavingGroupId(groupId);
+    try {
+      const result = await requestSavedTabGroup({ type: SAVE_TAB_GROUP_RULE, groupId });
+      if (!result.ok) {
+        message.error(t(result.error === 'empty' ? 'savedTabGroupSaveEmpty' : 'savedTabGroupSaveError'));
+      } else if (result.skipped) {
+        message.warning(t('savedTabGroupSavePartial', { count: result.count, skipped: result.skipped, total: result.count + result.skipped }));
+      } else {
+        message.success(t('savedTabGroupSaveSuccess'));
+      }
+    } catch {
+      message.error(t('savedTabGroupSaveError'));
+    } finally {
+      setSavingGroupId(undefined);
+    }
+  };
+
   const toggleTabSelection = useCallback((tabId?: number) => {
     if (tabId === undefined) return;
     setSelectedTabIds(previous => (
@@ -513,6 +546,37 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel' }> = ({ surface = 
       return Array.from(new Set([...previous, ...tabIds]));
     });
   }, [selectedTabIds]);
+
+  useEffect(() => {
+    if (!canUseChromeTabs() || !chrome.storage?.session) return;
+
+    let disposed = false;
+    let settingsChanged = false;
+    let locksChanged = false;
+    const onStorageChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'sync' && changes[StorageKeyEnum.SETTING]) {
+        settingsChanged = true;
+        setAutoCloseEnabled(changes[StorageKeyEnum.SETTING].newValue?.autoCloseEnabled === true);
+      }
+      if (area === 'session' && changes[AUTO_CLOSE_LOCKS_KEY]) {
+        locksChanged = true;
+        setAutoCloseLocks(changes[AUTO_CLOSE_LOCKS_KEY].newValue ?? EMPTY_AUTO_CLOSE_LOCKS);
+      }
+    };
+
+    chrome.storage.onChanged.addListener(onStorageChanged);
+    void chrome.storage.sync.get(StorageKeyEnum.SETTING).then(stored => {
+      if (!disposed && !settingsChanged) setAutoCloseEnabled(stored[StorageKeyEnum.SETTING]?.autoCloseEnabled === true);
+    }).catch(error => console.error('Failed to load auto-close settings', error));
+    void getAutoCloseLocks().then(locks => {
+      if (!disposed && !locksChanged) setAutoCloseLocks(locks);
+    }).catch(error => console.error('Failed to load auto-close locks', error));
+
+    return () => {
+      disposed = true;
+      chrome.storage.onChanged.removeListener(onStorageChanged);
+    };
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -584,6 +648,7 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel' }> = ({ surface = 
     const events = [
       chrome.tabs.onCreated,
       chrome.tabs.onRemoved,
+      chrome.tabs.onReplaced,
       chrome.tabs.onUpdated,
       chrome.tabs.onActivated,
       chrome.tabs.onMoved,
@@ -610,6 +675,39 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel' }> = ({ surface = 
   useEffect(() => () => {
     if (restoreTimerRef.current !== undefined) window.clearTimeout(restoreTimerRef.current);
   }, []);
+
+  const renderAutoCloseLock = (record: TabTreeRow) => {
+    const target = record.rowType;
+    const id = target === 'group' ? record.groupId : record.tabId;
+    if (!autoCloseEnabled || !autoCloseLocks || id === undefined || id < 0) return null;
+
+    const locked = autoCloseLocks[target][id] === true;
+    const protectedByGroup = target === 'tab' && record.groupId !== undefined && autoCloseLocks.group[record.groupId] === true;
+    const label = target === 'group'
+      ? t(locked ? 'autoCloseUnlockGroup' : 'autoCloseLockGroup')
+      : t(locked ? 'autoCloseUnlockTab' : 'autoCloseLockTab');
+    const tooltip = protectedByGroup ? `${t('autoCloseLockInherited')} ${label}` : label;
+
+    return (
+      <Tooltip title={tooltip} trigger={['hover', 'focus']}>
+        <Button
+          type="text"
+          className={`tab-auto-close-lock${locked ? ' is-locked' : ''}`}
+          icon={locked || protectedByGroup ? <LockOutlined /> : <UnlockOutlined />}
+          aria-label={tooltip}
+          aria-pressed={locked}
+          onKeyDown={event => event.stopPropagation()}
+          onClick={event => {
+            event.stopPropagation();
+            void setAutoCloseLock(target, id, !locked).catch(error => {
+              console.error('Failed to update auto-close lock', { target, id, error });
+              message.error(t('autoCloseLockError'));
+            });
+          }}
+        />
+      </Tooltip>
+    );
+  };
 
   const actions = (
     <>
@@ -654,6 +752,7 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel' }> = ({ surface = 
 
         {visibleRows.map(group => {
           const isExpanded = expandedRowKeys.includes(group.key) || Boolean(query.trim());
+          const groupId = group.groupId;
           const groupTabIds = group.tabIds || [];
           const selectedInGroup = groupTabIds.filter(id => selectedTabIds.includes(id)).length;
           const allSelected = groupTabIds.length > 0 && selectedInGroup === groupTabIds.length;
@@ -691,11 +790,26 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel' }> = ({ surface = 
                 <span className="tab-group-spacer" />
 
                 <span className="tab-group-toggle-icon" aria-hidden="true">
-                  {batchMode
-                    ? isExpanded ? <DownCircleOutlined /> : <RightCircleOutlined />
-                    : isExpanded ? <DownOutlined /> : <RightOutlined />}
+                  {batchMode ? <RightCircleOutlined /> : <RightOutlined />}
                 </span>
 
+                {FEATURE_FLAGS.savedTabGroups && !batchMode && canUseChromeTabs() && groupId !== undefined && groupId >= 0 && (
+                  <Tooltip title={t('saveTabGroupRule')}>
+                    <Button
+                      type="text"
+                      className="tab-group-save-button"
+                      icon={<SaveOutlined />}
+                      loading={savingGroupId === groupId}
+                      aria-label={t('saveTabGroupRule')}
+                      onKeyDown={event => event.stopPropagation()}
+                      onClick={event => {
+                        event.stopPropagation();
+                        void handleSaveGroup(groupId);
+                      }}
+                    />
+                  </Tooltip>
+                )}
+                {renderAutoCloseLock(group)}
                 <Button
                   type="text"
                   className="tab-group-close-button"
@@ -708,62 +822,71 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel' }> = ({ surface = 
                 />
               </div>
 
-              {isExpanded && Boolean(group.children?.length) && (
-                <div className="tab-group-rows">
-                  {group.children?.map(tab => (
-                    <div
-                      key={tab.key}
-                      className={`tab-row${tab.active ? ' is-current' : ''}`}
-                      role="button"
-                      tabIndex={0}
-                      onClick={() => batchMode ? toggleTabSelection(tab.tabId) : handleOpenTab(tab)}
-                      onKeyDown={event => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                          batchMode ? toggleTabSelection(tab.tabId) : handleOpenTab(tab);
-                        }
-                      }}
-                    >
-                      {batchMode && (
-                        <Checkbox
-                          checked={tab.tabId !== undefined && selectedTabIds.includes(tab.tabId)}
-                          onClick={event => event.stopPropagation()}
-                          onChange={() => toggleTabSelection(tab.tabId)}
-                          aria-label={tab.title}
-                        />
-                      )}
+              {Boolean(group.children?.length) && (
+                <div
+                  className="tab-group-content"
+                  aria-hidden={!isExpanded}
+                  ref={element => { element?.toggleAttribute('inert', !isExpanded); }}
+                >
+                  <div className="tab-group-content-inner">
+                    <div className="tab-group-rows">
+                      {group.children?.map(tab => (
+                        <div
+                          key={tab.key}
+                          className={`tab-row${tab.active ? ' is-current' : ''}`}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => batchMode ? toggleTabSelection(tab.tabId) : handleOpenTab(tab)}
+                          onKeyDown={event => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              batchMode ? toggleTabSelection(tab.tabId) : handleOpenTab(tab);
+                            }
+                          }}
+                        >
+                          {batchMode && (
+                            <Checkbox
+                              checked={tab.tabId !== undefined && selectedTabIds.includes(tab.tabId)}
+                              onClick={event => event.stopPropagation()}
+                              onChange={() => toggleTabSelection(tab.tabId)}
+                              aria-label={tab.title}
+                            />
+                          )}
 
-                      <span className="tab-favicon">
-                        {tab.favIconUrl
-                          ? <img src={tab.favIconUrl} alt="" loading="lazy" decoding="async" />
-                          : <GlobalOutlined />}
-                      </span>
-
-                      <span className="tab-copy">
-                        <span className="tab-title" title={tab.title}>{tab.title}</span>
-                        <Tooltip title={tab.url} placement="topLeft">
-                          <span className="tab-domain">
-                            {surface === 'sidepanel' ? tab.url : getDomain(tab.url)}
+                          <span className="tab-favicon">
+                            {tab.favIconUrl
+                              ? <img src={tab.favIconUrl} alt="" loading="lazy" decoding="async" />
+                              : <GlobalOutlined />}
                           </span>
-                        </Tooltip>
-                      </span>
-                      <span className="tab-row-spacer" />
 
-                      {tab.active && <span className="tab-current-badge">{t('current')}</span>}
-                      {tab.pinned && <Tooltip title={t('pinnedTab')}><PushpinOutlined className="tab-status-icon" /></Tooltip>}
-                      {tab.audible && <SoundOutlined className="tab-status-icon" />}
+                          <span className="tab-copy">
+                            <span className="tab-title" title={tab.title}>{tab.title}</span>
+                            <Tooltip title={tab.url} placement="topLeft">
+                              <span className="tab-domain">
+                                {surface === 'sidepanel' ? tab.url : getDomain(tab.url)}
+                              </span>
+                            </Tooltip>
+                          </span>
+                          <span className="tab-row-spacer" />
 
-                      <Button
-                        type="text"
-                        className="tab-close-button"
-                        icon={<CloseOutlined />}
-                        onClick={event => {
-                          event.stopPropagation();
-                          handleCloseRecord(tab);
-                        }}
-                        aria-label={t('close')}
-                      />
+                          {tab.active && <span className="tab-current-badge">{t('current')}</span>}
+                          {tab.pinned && <Tooltip title={t('pinnedTab')}><PushpinOutlined className="tab-status-icon" /></Tooltip>}
+                          {tab.audible && <SoundOutlined className="tab-status-icon" />}
+
+                          {renderAutoCloseLock(tab)}
+                          <Button
+                            type="text"
+                            className="tab-close-button"
+                            icon={<CloseOutlined />}
+                            onClick={event => {
+                              event.stopPropagation();
+                              handleCloseRecord(tab);
+                            }}
+                            aria-label={t('close')}
+                          />
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  </div>
                 </div>
               )}
             </article>

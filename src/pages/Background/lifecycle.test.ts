@@ -2,6 +2,10 @@ import { AI_API_CONFIG_KEY, defaultAiApiConfig } from '../../common/aiApi.ts'
 import { AI_REGROUP_JOB_KEY, AI_REGROUP_STATUS_MESSAGE, START_AI_REGROUP_MESSAGE } from '../../common/aiRegroup.ts'
 import { CLEAR_GROUPING_PREFERENCES_MESSAGE, GROUPING_PREFERENCES_KEY } from '../../common/groupingPreferences.ts'
 import { AI_TOKEN_USAGE_KEY, RECORD_AI_TOKEN_USAGE_MESSAGE, createAiTokenUsageEvent, readAiTokenUsageState } from '../../common/aiTokenUsage.ts'
+import { AUTO_CLOSE_LOCKS_KEY, type setAutoCloseLock } from '../../common/autoCloseLocks.ts'
+import { UPDATE_NOTICE_KEY } from '../../common/updateNotice.ts'
+import { CURRENT_RELEASE, RELEASE_170 } from '../../common/releaseNotes.ts'
+import { OPEN_TAB_GROUP_RULE, SAVED_TAB_GROUPS_KEY, SAVE_TAB_GROUP_RULE } from '../../common/savedTabGroups.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -30,16 +34,20 @@ function deferred() {
   return { promise, resolve }
 }
 
-function browser() {
+function browser({ aiGroupingAvailable = true } = {}) {
   const tabs = new Map<number, any>()
   const groups = new Map<number, any>()
   const local: Record<string, any> = {}
+  const session: Record<string, any> = {}
   const sync: Record<string, any> = { TA_SETTING: { aiAutoGroupEnabled: true, decisionLogEnabled: true }, TAB_ASSISTANT_RULES: [] }
   let configGate = Promise.resolve()
+  let pendingLock = Promise.resolve()
   let nextGroupId = 100
+  let nextTabId = 10_000
   const chrome = {
     permissions: { contains: (_permissions: any, callback: any) => callback(true) },
     storage: {
+      onChanged: event(),
       local: {
         get: async (key: string) => ({ [key]: structuredClone(local[key]) }),
         set: async (values: object) => { Object.assign(local, structuredClone(values)) },
@@ -47,17 +55,43 @@ function browser() {
       sync: {
         get: async () => { await configGate; return structuredClone(sync) },
       },
+      session: {
+        get: async (key: string) => ({ [key]: structuredClone(session[key]) }),
+        set: async (values: object) => { Object.assign(session, structuredClone(values)) },
+        remove: async (key: string) => { delete session[key] },
+      },
     },
     tabs: {
       onCreated: event(), onUpdated: event(), onRemoved: event(), onMoved: event(),
-      onActivated: event(), onHighlighted: event(),
+      onActivated: event(), onHighlighted: event(), onReplaced: event(),
+      create: async ({ windowId = 1, index, url, active }: chrome.tabs.CreateProperties) => {
+        const id = ++nextTabId
+        const tab = { id, windowId, index, groupId: -1, url, active }
+        tabs.set(id, tab)
+        chrome.tabs.onCreated.emit({ ...tab })
+        chrome.tabs.onUpdated.emit(id, { url, status: 'complete' }, { ...tab })
+        return { ...tab }
+      },
+      update: async (id: number, properties: chrome.tabs.UpdateProperties) => {
+        const tab = tabs.get(id)
+        if (!tab) throw new Error(`No tab ${id}`)
+        Object.assign(tab, properties)
+        return { ...tab }
+      },
       get: async (id: number) => {
         if (!tabs.has(id)) throw new Error(`No tab ${id}`)
         return { ...tabs.get(id) }
       },
-      query: async ({ windowId, groupId }: any) => [...tabs.values()]
-        .filter(tab => (windowId === undefined || tab.windowId === windowId) && (groupId === undefined || tab.groupId === groupId))
+      query: async ({ windowId, groupId, pinned }: any) => [...tabs.values()]
+        .filter(tab => (windowId === undefined || tab.windowId === windowId) && (groupId === undefined || tab.groupId === groupId) &&
+          (pinned === undefined || Boolean(tab.pinned) === pinned))
         .map(tab => ({ ...tab })),
+      remove: async (id: number) => {
+        const tab = tabs.get(id)
+        if (!tab) throw new Error(`No tab ${id}`)
+        tabs.delete(id)
+        chrome.tabs.onRemoved.emit(id, { windowId: tab.windowId, isWindowClosing: false })
+      },
       group: async ({ groupId, tabIds, createProperties }: any) => {
         const id = groupId ?? ++nextGroupId
         if (!groups.has(id)) groups.set(id, { id, title: '', windowId: createProperties.windowId, color: 'grey' })
@@ -83,13 +117,20 @@ function browser() {
     },
     windows: { getAll: async () => [...new Set([1, ...[...tabs.values(), ...groups.values()].map(item => item.windowId)])].map(id => ({ id })), onFocusChanged: event(), WINDOW_ID_NONE: -1 },
     webNavigation: { onCreatedNavigationTarget: event() },
-    runtime: { onInstalled: event(), onMessage: event() },
-    action: { setPopup: async () => {} },
+    runtime: { onInstalled: event(), onMessage: event(), getURL: (path: string) => `chrome-extension://fixture/${path}`, getManifest: () => ({ version: CURRENT_RELEASE.version }) },
+    action: { setPopup: async () => {}, setBadgeText: async () => {}, setBadgeBackgroundColor: async () => {}, setTitle: async () => {} },
     sidePanel: { setPanelBehavior: async () => {} },
-    alarms: { clear: async () => {}, onAlarm: event() },
+    alarms: { clear: async () => {}, get: async () => undefined, create: async () => {}, onAlarm: event() },
   }
   return {
-    chrome, tabs, groups, local, sync,
+    chrome, tabs, groups, local, sync, session, aiGroupingAvailable,
+    locks: {
+      request: (_name: string, task: () => Promise<void>) => {
+        const result = pendingLock.then(task)
+        pendingLock = result.catch(() => {})
+        return result
+      },
+    },
     gateConfig: (gate: Promise<void>) => { configGate = gate },
     addTab(id: number, properties: object = {}) {
       const tab = { id, windowId: 1, groupId: -1, url: '', title: '', ...properties }
@@ -106,7 +147,8 @@ function startWorker(b: ReturnType<typeof browser>, model?: { respond: (payload:
   const timers = new Set<ReturnType<typeof setTimeout>>()
   const intervals = new Set<ReturnType<typeof setInterval>>()
   const context = createContext({
-    chrome: b.chrome, console, URL, URLSearchParams, AbortController, TextDecoder,
+    chrome: b.chrome, console, URL, URLSearchParams, AbortController, TextDecoder, crypto: globalThis.crypto,
+    navigator: { locks: b.locks },
     fetch: async (_url: string, init: any) => {
       if (!model) throw new Error('unexpected API request')
       const body = JSON.parse(init.body)
@@ -134,6 +176,9 @@ function startWorker(b: ReturnType<typeof browser>, model?: { respond: (payload:
     clearInterval: (timer: ReturnType<typeof setInterval>) => { clearInterval(timer); intervals.delete(timer) },
   })
   const modules = new Map<string, { exports: any }>()
+  // Existing AI lifecycle cases exercise the enabled feature; hidden-build
+  // cases explicitly disable it without changing the user's saved preference.
+  modules.set(path.resolve('src/common/features.ts'), { exports: { FEATURE_FLAGS: { aiGrouping: b.aiGroupingAvailable } } })
   function load(filename: string): any {
     if (modules.has(filename)) return modules.get(filename)!.exports
     let code = compiled.get(filename)
@@ -151,7 +196,7 @@ function startWorker(b: ReturnType<typeof browser>, model?: { respond: (payload:
     return module.exports
   }
   load(entryPath)
-  return () => {
+  const stop = () => {
     for (const timer of timers) clearTimeout(timer)
     for (const timer of intervals) clearInterval(timer)
     for (const namespace of Object.values(b.chrome)) {
@@ -160,6 +205,8 @@ function startWorker(b: ReturnType<typeof browser>, model?: { respond: (payload:
       }
     }
   }
+  const lockModule = load(path.resolve('src/common/autoCloseLocks.ts'))
+  return Object.assign(stop, { setAutoCloseLock: lockModule.setAutoCloseLock as typeof setAutoCloseLock })
 }
 
 async function waitFor(predicate: () => boolean, timeoutMs = 2000) {
@@ -179,6 +226,141 @@ function creatingModel() {
   }
 }
 
+test('an upgrade records its introduction before a blocked assistant bootstrap completes', async t => {
+  const b = browser()
+  const gate = deferred()
+  b.gateConfig(gate.promise)
+  t.after(startWorker(b))
+  b.chrome.runtime.onInstalled.emit({ reason: 'update', previousVersion: RELEASE_170.version })
+  await waitFor(() => b.local[UPDATE_NOTICE_KEY]?.version === CURRENT_RELEASE.version)
+  assert.deepEqual(b.local[UPDATE_NOTICE_KEY], { version: CURRENT_RELEASE.version, previousVersion: RELEASE_170.version, read: false })
+  assert.equal(b.local.TA_SIDE_PANEL_GUIDE_PENDING, undefined)
+  gate.resolve()
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+})
+
+test('temporarily hidden AI grouping ignores saved opt-in and retains rules and API settings', async t => {
+  const b = browser({ aiGroupingAvailable: false })
+  b.sync.TA_SETTING.rememberClickSource = true
+  b.sync.TAB_ASSISTANT_RULES = [{ ruleId: 'docs', name: '项目文档', groupTitle: '项目文档', priority: 1, sortIndex: 0, matchType: 0, matchContent: 'docs.example' }]
+  b.local[AI_API_CONFIG_KEY] = { ...defaultAiApiConfig(), apiKey: 'fixture-key' }
+  const savedApi = structuredClone(b.local[AI_API_CONFIG_KEY])
+  const savedRules = structuredClone(b.sync.TAB_ASSISTANT_RULES)
+  b.tabs.set(1, { id: 1, windowId: 1, groupId: -1, url: 'https://docs.example/guide', title: '项目指南' })
+  b.groups.set(7, { id: 7, windowId: 1, title: '已有任务', color: 'purple' })
+  b.tabs.set(3, { id: 3, windowId: 1, groupId: 7, url: 'https://other.example/task', title: '已有任务页面' })
+  const model = creatingModel()
+  t.after(startWorker(b, model))
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  assert.equal(b.groups.get(b.tabs.get(1).groupId).title, '项目文档')
+  assert.equal(b.tabs.get(3).groupId, 7)
+  assert.equal(b.groups.get(7).title, '已有任务')
+
+  b.addTab(2, { url: 'https://example.com/new', title: '普通网页' })
+  await waitFor(() => b.tabs.get(2).groupId !== -1)
+  const regroup = await regroupMessage(b)
+  assert.equal(regroup.ok, false)
+  assert.equal(regroup.error, 'disabled')
+  assert.equal(model.prompts.length, 0)
+  assert.equal(b.local[AI_REGROUP_JOB_KEY], undefined)
+  assert.equal(b.sync.TA_SETTING.aiAutoGroupEnabled, true)
+  assert.deepEqual(b.sync.TAB_ASSISTANT_RULES, savedRules)
+  assert.deepEqual(b.local[AI_API_CONFIG_KEY], savedApi)
+})
+
+test('a manual group can be saved, updated and opened in order despite overlapping automatic rules', async t => {
+  const b = browser()
+  b.sync.TA_SETTING.aiAutoGroupEnabled = false
+  b.sync.TAB_ASSISTANT_RULES = [{
+    ruleId: 'docs', groupTitle: '自动文档组', matchType: 0, matchContent: 'docs.example', priority: 1, sortIndex: 0,
+  }]
+  let stop = startWorker(b)
+  t.after(() => stop())
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  const request = (message: object) => new Promise<any>(resolve => b.chrome.runtime.onMessage.emit(message, {}, resolve))
+
+  const group = { id: 17, windowId: 2, title: '业务交接', color: 'cyan' }
+  b.groups.set(group.id, group)
+  const pages = ['https://docs.example/guide', 'https://report.example/overview', 'https://docs.example/guide']
+  b.tabs.set(3, { id: 3, windowId: 2, groupId: 17, index: 2, url: pages[2] })
+  b.tabs.set(1, { id: 1, windowId: 2, groupId: 17, index: 0, url: pages[0] })
+  b.tabs.set(2, { id: 2, windowId: 2, groupId: 17, index: 1, url: pages[1] })
+  b.tabs.set(4, { id: 4, windowId: 2, groupId: 17, index: 3, url: 'chrome://settings/' })
+  let replySent = false
+  b.chrome.runtime.onMessage.emit({ type: SAVE_TAB_GROUP_RULE, groupId: 17 }, {
+    tab: { id: 4 }, url: 'https://report.example/overview',
+  }, () => { replySent = true })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(replySent, false)
+  assert.equal(b.local[SAVED_TAB_GROUPS_KEY], undefined)
+  const first = await request({ type: SAVE_TAB_GROUP_RULE, groupId: 17 })
+  assert.equal(first.ok, true)
+  assert.equal(first.count, 3)
+  assert.equal(first.skipped, 1)
+  const saved = b.local[SAVED_TAB_GROUPS_KEY][0]
+  assert.deepEqual(saved, { id: saved.id, title: group.title, color: group.color, urls: pages })
+  assert.equal(b.tabs.get(1).groupId, group.id)
+  assert.equal(b.sync.TAB_ASSISTANT_RULES.length, 1)
+
+  group.title = '业务例会'
+  assert.equal((await request({ type: SAVE_TAB_GROUP_RULE, groupId: group.id })).ok, true)
+  assert.equal(b.local[SAVED_TAB_GROUPS_KEY].length, 1)
+  assert.equal(b.local[SAVED_TAB_GROUPS_KEY][0].id, saved.id)
+  assert.equal(b.local[SAVED_TAB_GROUPS_KEY][0].title, group.title)
+
+  for (const id of [1, 2, 3, 4]) await b.chrome.tabs.remove(id)
+  b.groups.delete(group.id)
+  b.chrome.tabGroups.onRemoved.emit(group)
+  stop()
+  stop = startWorker(b)
+  const result = await request({ type: OPEN_TAB_GROUP_RULE, ruleId: saved.id, windowId: 1 })
+  assert.equal(result.ok, true)
+  assert.equal(result.count, 3)
+
+  const allOpen = () => [...b.tabs.values()].sort((left, right) => left.index - right.index)
+  const checkGroup = () => {
+    const restored = allOpen()
+    assert.deepEqual(restored.map(tab => tab.url), pages)
+    assert.ok(restored.every(tab => tab.windowId === 1 && tab.groupId === restored[0].groupId))
+    const reopenedGroup = b.groups.get(restored[0].groupId)
+    assert.equal(reopenedGroup.title, group.title)
+    assert.equal(reopenedGroup.color, group.color)
+    assert.equal(restored[0].active, true)
+  }
+  await new Promise(resolve => setImmediate(resolve))
+  checkGroup()
+  stop()
+  stop = startWorker(b)
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  checkGroup()
+})
+
+test('a failed saved-group restore rolls back only its new tabs and can be retried', async t => {
+  const b = browser()
+  b.sync.TA_SETTING.aiAutoGroupEnabled = false
+  const rule = { id: 'saved', title: '工作组', color: 'purple', urls: ['https://docs.example/', 'https://report.example/'] }
+  b.local[SAVED_TAB_GROUPS_KEY] = [rule]
+  b.tabs.set(1, { id: 1, index: 0, windowId: 1, groupId: -1, url: 'https://original.example/' })
+  t.after(startWorker(b))
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  const create = b.chrome.tabs.create
+  b.chrome.tabs.create = async properties => {
+    if (properties.url === rule.urls[1]) throw new Error('test tab creation failure')
+    return create(properties)
+  }
+  const open = () => new Promise<any>(resolve => b.chrome.runtime.onMessage.emit({
+    type: OPEN_TAB_GROUP_RULE, ruleId: rule.id, windowId: 1,
+  }, {}, resolve))
+
+  assert.equal((await open()).ok, false)
+  assert.deepEqual([...b.tabs.keys()], [1])
+  assert.deepEqual(b.local[SAVED_TAB_GROUPS_KEY], [rule])
+  b.chrome.tabs.create = create
+  assert.equal((await open()).ok, true)
+  assert.deepEqual([...b.tabs.values()].slice(1).map(tab => tab.url), rule.urls)
+  assert.equal(b.tabs.get(1).url, 'https://original.example/')
+})
+
 test('the quick-search command is registered before a blocked assistant bootstrap and opens without waiting for AI', async t => {
   const b = browser()
   const gate = deferred()
@@ -186,7 +368,6 @@ test('the quick-search command is registered before a blocked assistant bootstra
   const onCommand = event()
   let created: any
   ;(b.chrome as any).commands = { onCommand }
-  ;(b.chrome.runtime as any).getURL = (path: string) => `chrome-extension://fixture/${path}`
   ;(b.chrome.windows as any).getLastFocused = async () => ({ id: 1, type: 'normal', left: 100, top: 100, width: 1200, height: 800 })
   ;(b.chrome.windows as any).create = async (options: any) => { created = options; return { id: 9 } }
   t.after(startWorker(b))
@@ -310,7 +491,7 @@ test('wake-up listeners register before config resolves, and the first tab reach
   const model = creatingModel()
   t.after(startWorker(b, model))
 
-  assert.equal(b.chrome.tabs.onCreated.listeners.size, 2) // grouping + idle tracking
+  assert.equal(b.chrome.tabs.onCreated.listeners.size, 3) // grouping + idle tracking + semantic index
   assert.ok(b.chrome.tabs.onUpdated.listeners.size > 0)
   assert.equal(b.chrome.webNavigation.onCreatedNavigationTarget.listeners.size, 1)
   b.addTab(1, { pendingUrl: 'https://first.example/article' })
@@ -378,6 +559,279 @@ test('a pending navigation uses matching rules before the model', async t => {
   assert.equal(b.logs()[0].result, 'rule')
 })
 
+test('condition rules group matching domains on startup and reuse the group on navigation', async t => {
+  const b = browser({ aiGroupingAvailable: false })
+  b.sync.TAB_ASSISTANT_RULES = [{
+    ruleId: 'news', name: '新闻网站', groupTitle: '新闻', groupColor: 'blue', priority: 0, sortIndex: 0,
+    matchType: 2, conditionMode: 'any', conditions: [
+      { field: 'domain', operator: 'equals', value: 'news.qq.com' },
+      { field: 'domain', operator: 'equals', value: 'news.163.com' },
+    ],
+  }]
+  b.tabs.set(1, { id: 1, windowId: 1, groupId: -1, url: 'https://news.qq.com/world' })
+  b.tabs.set(2, { id: 2, windowId: 1, groupId: -1, url: 'https://news.163.com/' })
+  b.tabs.set(3, { id: 3, windowId: 1, groupId: -1, url: 'https://other.example/' })
+  t.after(startWorker(b))
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+
+  const groupId = b.tabs.get(1).groupId
+  assert.equal(b.groups.get(groupId).title, '新闻')
+  assert.equal(b.groups.get(groupId).color, 'blue')
+  assert.equal(b.tabs.get(2).groupId, groupId)
+  assert.notEqual(b.tabs.get(3).groupId, groupId)
+
+  const url = 'https://news.163.com/sports'
+  b.tabs.get(3).url = url
+  b.chrome.tabs.onUpdated.emit(3, { url })
+  await waitFor(() => b.tabs.get(3).groupId === groupId)
+})
+
+test('overlapping rules respect reordered priorities and skip disabled entries after a reload', async t => {
+  const b = browser()
+  b.sync.TA_SETTING.aiAutoGroupEnabled = false
+  const domain = { ruleId: 'domain', groupTitle: '文档', priority: 0, sortIndex: 0, matchType: 0, matchContent: 'docs.example' }
+  const release = { ruleId: 'release', groupTitle: '发布', priority: 5, sortIndex: 1, matchType: 1, matchContent: '/release/' }
+  b.sync.TAB_ASSISTANT_RULES = [domain, release]
+  b.tabs.set(1, { id: 1, windowId: 1, groupId: -1, url: 'https://docs.example/release/1' })
+  t.after(startWorker(b))
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  const groupTitle = (id: number) => b.groups.get(b.tabs.get(id).groupId)?.title
+  const reload = async () => {
+    assert.equal(await new Promise(resolve => b.chrome.runtime.onMessage.emit('TA_RELOAD_RULE', {}, resolve)), 'TA_RELOAD_SUCC')
+  }
+
+  assert.equal(groupTitle(1), '发布')
+  b.sync.TAB_ASSISTANT_RULES = [{ ...domain, priority: 2 }, { ...release, priority: 1 }]
+  await reload()
+  assert.equal(groupTitle(1), '文档')
+
+  b.sync.TAB_ASSISTANT_RULES[0].enabled = false
+  await reload()
+  assert.equal(groupTitle(1), '发布')
+  b.addTab(2, { url: 'https://docs.example/release/2' })
+  await waitFor(() => groupTitle(2) === '发布')
+
+  b.sync.TAB_ASSISTANT_RULES[0].enabled = true
+  await reload()
+  assert.equal(groupTitle(1), '文档')
+  assert.equal(groupTitle(2), '文档')
+})
+
+test('narrowing and disabling a rule reassigns its tabs while hidden AI groups are preserved across a worker restart', async t => {
+  const b = browser({ aiGroupingAvailable: false })
+  const docs = { ruleId: 'docs', groupTitle: '项目文档', priority: 1, sortIndex: 0, matchType: 0, matchContent: 'docs.example' }
+  b.sync.TAB_ASSISTANT_RULES = [docs]
+  b.tabs.set(1, { id: 1, windowId: 1, groupId: -1, url: 'https://docs.example/old' })
+  b.tabs.set(2, { id: 2, windowId: 1, groupId: -1, url: 'https://docs.example/keep' })
+  b.groups.set(7, { id: 7, windowId: 1, title: '已有任务', color: 'purple' })
+  b.tabs.set(3, { id: 3, windowId: 1, groupId: 7, url: 'https://other.example/task' })
+  let stop = startWorker(b)
+  t.after(() => stop())
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  const groupTitle = (id: number) => b.groups.get(b.tabs.get(id).groupId)?.title
+  assert.equal(groupTitle(1), '项目文档')
+  assert.equal(groupTitle(2), '项目文档')
+
+  stop()
+  b.sync.TAB_ASSISTANT_RULES = [{ ...docs, matchType: 1, matchContent: '/keep$' }]
+  stop = startWorker(b)
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  assert.equal(groupTitle(1), 'docs.example')
+  assert.equal(groupTitle(2), '项目文档')
+  assert.equal(b.tabs.get(3).groupId, 7)
+
+  b.sync.TAB_ASSISTANT_RULES[0].enabled = false
+  const response = await new Promise(resolve => b.chrome.runtime.onMessage.emit('TA_RELOAD_RULE', {}, resolve))
+  assert.equal(response, 'TA_RELOAD_SUCC')
+  assert.equal(groupTitle(2), 'docs.example')
+  assert.equal(b.tabs.get(3).groupId, 7)
+})
+
+test('an upgrade can reassign tabs left behind by an already disabled rule', async t => {
+  const b = browser({ aiGroupingAvailable: false })
+  b.sync.TAB_ASSISTANT_RULES = [{ ruleId: 'docs', groupTitle: '项目文档', priority: 1, sortIndex: 0, matchType: 0, matchContent: 'docs.example', enabled: false }]
+  b.groups.set(7, { id: 7, windowId: 1, title: '项目文档', color: 'blue' })
+  b.tabs.set(1, { id: 1, windowId: 1, groupId: 7, url: 'https://docs.example/old' })
+  b.tabs.set(2, { id: 2, windowId: 1, groupId: 7, url: 'https://other.example/page' })
+  t.after(startWorker(b))
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  assert.equal(b.groups.get(b.tabs.get(1).groupId).title, 'docs.example')
+  assert.equal(b.tabs.get(2).groupId, 7)
+})
+
+test('reloading changed rules moves complete tab groups after memberships settle', async t => {
+  const b = browser()
+  b.sync.TA_SETTING.aiAutoGroupEnabled = false
+  const groupNames = ['A', 'D', 'B', 'C']
+  for (const [index, title] of groupNames.entries()) {
+    b.groups.set(index + 10, { id: index + 10, windowId: 1, title, color: 'blue' })
+  }
+  const rules = groupNames.map((title, index) => ({
+    ruleId: title, groupTitle: title, priority: 4 - index, sortIndex: index,
+    matchType: 0, matchContent: `${title.toLowerCase()}.example`,
+  }))
+  b.sync.TAB_ASSISTANT_RULES = rules
+  b.tabs.set(1, { id: 1, index: 0, windowId: 1, groupId: -1, url: 'https://pinned.example/', pinned: true })
+  const pages = [
+    [10, 'a.example/keep'], [10, 'a.example/collect/1'], [10, 'a.example/collect/2'],
+    [11, 'd.example/'], [12, 'b.example/'], [13, 'c.example/'],
+  ] as const
+  pages.forEach(([groupId, page], index) => {
+    b.tabs.set(index + 2, { id: index + 2, index: index + 1, windowId: 1, groupId, url: `https://${page}` })
+  })
+
+  const orderedTabs = () => [...b.tabs.values()].sort((left, right) => left.index - right.index)
+  const putAt = (remaining: any[], members: any[], index: number) => {
+    const order = [...remaining.slice(0, index), ...members, ...remaining.slice(index)]
+    order.forEach((tab, position) => { tab.index = position })
+  }
+  const originalGroup = b.chrome.tabs.group
+  b.chrome.tabs.group = async options => {
+    const current = orderedTabs()
+    const anchor = current.find(tab => tab.groupId === options.groupId) ?? current.find(tab => [options.tabIds].flat().includes(tab.id))
+    const groupId = await originalGroup(options)
+    const members = current.filter(tab => tab.groupId === groupId)
+    const remaining = current.filter(tab => tab.groupId !== groupId)
+    const index = current.slice(0, current.indexOf(anchor)).filter(tab => tab.groupId !== groupId).length
+    putAt(remaining, members, index)
+    return groupId
+  }
+  const refusedMoves: number[] = []
+  b.chrome.tabGroups.move = async (id: number, options?: { index: number }) => {
+    const current = orderedTabs()
+    const members = current.filter(tab => tab.groupId === id)
+    const remaining = current.filter(tab => tab.groupId !== id)
+    const index = options && options.index >= 0 ? Math.min(options.index, remaining.length) : remaining.length
+    const before = remaining[index - 1]
+    const after = remaining[index]
+    if (after?.pinned || (after && after.groupId !== -1 && after.groupId === before?.groupId)) {
+      refusedMoves.push(id)
+      throw new Error('move would split an existing tab group')
+    }
+    putAt(remaining, members, index)
+  }
+  const tabOrder = () => orderedTabs().map(tab => tab.pinned ? 'pinned' : b.groups.get(tab.groupId)?.title)
+
+  t.after(startWorker(b))
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  assert.deepEqual(tabOrder(), ['pinned', 'A', 'A', 'A', 'D', 'B', 'C'])
+
+  b.sync.TAB_ASSISTANT_RULES = [
+    { ...rules[0], priority: 4, sortIndex: 0, matchType: 1, matchContent: 'a\\.example/keep$' },
+    { ...rules[2], priority: 3, sortIndex: 1 },
+    { ...rules[1], priority: 2, sortIndex: 2 },
+    { ...rules[3], priority: 1, sortIndex: 3, matchType: 1, matchContent: 'c\\.example/|a\\.example/collect/' },
+  ]
+  assert.equal(await new Promise(resolve => b.chrome.runtime.onMessage.emit('TA_RELOAD_RULE', {}, resolve)), 'TA_RELOAD_SUCC')
+  assert.deepEqual(tabOrder(), ['pinned', 'A', 'B', 'D', 'C', 'C', 'C'])
+  assert.deepEqual(refusedMoves, [])
+})
+
+test('a rule reload reports failure when Chrome refuses to move a live group', async t => {
+  const b = browser()
+  b.sync.TA_SETTING.aiAutoGroupEnabled = false
+  b.tabs.set(1, { id: 1, windowId: 1, groupId: -1, url: 'https://docs.example/page' })
+  t.after(startWorker(b))
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  b.sync.TAB_ASSISTANT_RULES = [{ ruleId: 'docs', groupTitle: '文档', priority: 1, sortIndex: 0, matchType: 0, matchContent: 'docs.example' }]
+  const moveGroup = b.chrome.tabGroups.move
+  b.chrome.tabGroups.move = async () => { throw new Error('Tabs cannot be moved while dragging') }
+  const reload = () => new Promise<any>(resolve => b.chrome.runtime.onMessage.emit('TA_RELOAD_RULE', {}, resolve))
+  const response = await reload()
+  assert.equal(response.ok, false)
+  assert.equal(response.error, 'reload-failed')
+
+  b.chrome.tabGroups.move = moveGroup
+  assert.equal(await reload(), 'TA_RELOAD_SUCC')
+  assert.equal(b.groups.get(b.tabs.get(1).groupId).title, '文档')
+})
+
+test('a delayed navigation event matches the tab’s current URL across overlapping rules', async t => {
+  const b = browser()
+  b.sync.TA_SETTING.aiAutoGroupEnabled = false
+  b.sync.TAB_ASSISTANT_RULES = [
+    { ruleId: 'release', groupTitle: '发布', priority: 2, sortIndex: 0, matchType: 1, matchContent: '/release/' },
+    { ruleId: 'domain', groupTitle: '文档', priority: 1, sortIndex: 1, matchType: 0, matchContent: 'docs.example' },
+  ]
+  const currentUrl = 'https://docs.example/release/1'
+  b.tabs.set(1, { id: 1, windowId: 1, groupId: -1, url: currentUrl })
+  t.after(startWorker(b))
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  const groupTitle = () => b.groups.get(b.tabs.get(1).groupId)?.title
+  assert.equal(groupTitle(), '发布')
+
+  const outdatedUrl = 'https://docs.example/archive/1'
+  b.chrome.tabs.onUpdated.emit(1, { url: outdatedUrl }, { ...b.tabs.get(1), url: outdatedUrl })
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(groupTitle(), '发布')
+
+  const earlierMove = deferred()
+  const releaseEarlierMove = deferred()
+  const groupTab = b.chrome.tabs.group
+  let moves = 0
+  b.chrome.tabs.group = async options => {
+    if (++moves === 1) {
+      earlierMove.resolve()
+      await releaseEarlierMove.promise
+    }
+    return groupTab(options)
+  }
+  b.tabs.get(1).url = outdatedUrl
+  b.chrome.tabs.onUpdated.emit(1, { url: outdatedUrl })
+  await earlierMove.promise
+  b.tabs.get(1).url = currentUrl
+  b.chrome.tabs.onUpdated.emit(1, { url: currentUrl })
+  await new Promise(resolve => setImmediate(resolve))
+  releaseEarlierMove.resolve()
+  await waitFor(() => moves === 2 && groupTitle() === '发布')
+})
+
+test('title-only updates apply and release a conditional group without creating duplicates', async t => {
+  const b = browser({ aiGroupingAvailable: false })
+  b.sync.TAB_ASSISTANT_RULES = [{
+    ruleId: 'release', name: '版本发布', groupTitle: '发布', priority: 0, sortIndex: 0,
+    matchType: 2, conditionMode: 'all', conditions: [
+      { field: 'domain', operator: 'equals', value: 'docs.example' },
+      { field: 'title', operator: 'contains', value: 'Release' },
+    ],
+  }]
+  t.after(startWorker(b))
+  b.addTab(1, { url: 'https://docs.example/first', title: 'Loading' })
+  b.addTab(2, { url: 'https://docs.example/second', title: 'Loading' })
+  const groupTitle = (id: number) => b.groups.get(b.tabs.get(id).groupId)?.title
+  await waitFor(() => groupTitle(1) === 'docs.example' && groupTitle(2) === 'docs.example')
+
+  for (const id of [1, 2]) {
+    const title = `Release ${id}`
+    b.tabs.get(id).title = title
+    b.chrome.tabs.onUpdated.emit(id, { title })
+  }
+  await waitFor(() => groupTitle(1) === '发布' && groupTitle(2) === '发布')
+  assert.equal(b.tabs.get(1).groupId, b.tabs.get(2).groupId)
+  assert.equal([...b.groups.values()].filter(group => group.title === '发布').length, 1)
+
+  b.tabs.get(1).title = 'Archive'
+  b.chrome.tabs.onUpdated.emit(1, { title: 'Archive' })
+  await waitFor(() => groupTitle(1) === 'docs.example')
+  assert.equal(groupTitle(2), '发布')
+})
+
+test('a conditional rule using the committed title takes priority over AI grouping', async t => {
+  const b = browser()
+  b.sync.TAB_ASSISTANT_RULES = [{
+    ruleId: 'release', name: '版本发布', groupTitle: '发布', priority: 0, sortIndex: 0,
+    matchType: 2, conditionMode: 'any', conditions: [{ field: 'title', operator: 'startsWith', value: 'Release' }],
+  }]
+  const model = creatingModel()
+  t.after(startWorker(b, model))
+  b.addTab(1, { url: 'https://docs.example/latest', title: 'Release notes' })
+  await waitFor(() => b.logs().length === 1)
+
+  assert.equal(b.groups.get(b.tabs.get(1).groupId).title, '发布')
+  assert.equal(b.logs()[0].result, 'rule')
+  assert.equal(model.prompts.length, 0)
+})
+
 test('grouping still works with AI disabled when a tab wakes the worker', async t => {
   const b = browser()
   b.sync.TA_SETTING.aiAutoGroupEnabled = false
@@ -406,7 +860,7 @@ test('saving settings buffers new tabs and keeps exactly one set of grouping lis
   await reloaded.promise
   await waitFor(() => b.logs().length === 2)
 
-  assert.equal(b.chrome.tabs.onCreated.listeners.size, 2)
+  assert.equal(b.chrome.tabs.onCreated.listeners.size, 3) // saving settings must not duplicate listeners
   assert.equal(model.prompts.length, 2)
   assert.equal(b.groups.get(b.tabs.get(2).groupId).title, 'Topic 2')
 })
@@ -839,6 +1293,113 @@ function taskRoutingModel(decide: (payload: any, signal?: AbortSignal) => Promis
 function regroupMessage(b: ReturnType<typeof browser>, type = START_AI_REGROUP_MESSAGE): Promise<any> {
   return new Promise(resolve => b.chrome.runtime.onMessage.emit({ type }, {}, (response: any) => resolve(JSON.parse(JSON.stringify(response)))))
 }
+
+async function sweepIdleTabs(b: ReturnType<typeof browser>) {
+  const idleSince = Date.now() - 120_000
+  b.local.TA_TAB_LAST_ACTIVE = Object.fromEntries([...b.tabs.keys()].map(id => [id, idleSince]))
+  b.chrome.alarms.onAlarm.emit({ name: 'TA_AUTO_CLOSE_IDLE_TABS' })
+  // Reload waits behind the sweep on the same background queue.
+  const response = await new Promise(resolve => b.chrome.runtime.onMessage.emit('TA_RELOAD_RULE', {}, resolve))
+  assert.equal(response, 'TA_RELOAD_SUCC')
+}
+
+test('auto-close keeps individual locks and current members of locked groups across worker restarts', async t => {
+  const b = browser()
+  Object.assign(b.sync.TA_SETTING, { autoCloseEnabled: true, autoCloseMinutes: 1 })
+  b.groups.set(7, { id: 7, windowId: 1, title: 'Docs', color: 'blue' })
+  b.addTab(1, { active: true })
+  b.addTab(2, { url: 'https://example.com/locked', groupId: 7 })
+  b.addTab(3, { url: 'https://example.com/group', groupId: 7 })
+  b.addTab(4, { url: 'https://example.com/idle' })
+  const stop = startWorker(b)
+  t.after(stop)
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  stop()
+  // The extension UI can write both locks while there is no message receiver.
+  await Promise.all([stop.setAutoCloseLock('tab', 2, true), stop.setAutoCloseLock('group', 7, true)])
+
+  b.addTab(5, { url: 'https://example.com/new-member', groupId: 7 })
+  t.after(startWorker(b))
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  await sweepIdleTabs(b)
+  assert.deepEqual([...b.tabs.keys()], [1, 2, 3, 5])
+
+  await stop.setAutoCloseLock('group', 7, false)
+  await sweepIdleTabs(b)
+  assert.deepEqual([...b.tabs.keys()], [1, 2])
+
+  await stop.setAutoCloseLock('tab', 2, false)
+  await sweepIdleTabs(b)
+  assert.deepEqual([...b.tabs.keys()], [1])
+})
+
+test('auto-close rechecks a tab that joins a locked group during the sweep', async t => {
+  const b = browser()
+  Object.assign(b.sync.TA_SETTING, { autoCloseEnabled: true, autoCloseMinutes: 1 })
+  b.groups.set(7, { id: 7, windowId: 1, title: 'Docs', color: 'blue' })
+  b.addTab(1, { active: true, groupId: 7 })
+  b.addTab(2, { url: 'https://example.com/joining' })
+  const worker = startWorker(b)
+  t.after(worker)
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  await worker.setAutoCloseLock('group', 7, true)
+
+  const getTab = b.chrome.tabs.get
+  b.chrome.tabs.get = async id => {
+    if (id === 2) b.tabs.get(id).groupId = 7
+    return getTab(id)
+  }
+  await sweepIdleTabs(b)
+  assert.equal(b.tabs.has(2), true)
+})
+
+test('auto-close reads locks saved after the sweep chose its candidates', async t => {
+  const b = browser()
+  Object.assign(b.sync.TA_SETTING, { autoCloseEnabled: true, autoCloseMinutes: 1 })
+  b.addTab(1, { active: true })
+  b.addTab(2, { url: 'https://example.com/locking' })
+  b.addTab(3, { url: 'https://example.com/idle' })
+  const worker = startWorker(b)
+  t.after(worker)
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+
+  const save = b.chrome.storage.local.set
+  b.chrome.storage.local.set = async values => {
+    b.chrome.storage.local.set = save
+    // The candidate scan has already finished when it saves the visit records.
+    await worker.setAutoCloseLock('tab', 2, true)
+    await save(values)
+  }
+  await sweepIdleTabs(b)
+  assert.deepEqual([...b.tabs.keys()], [1, 2])
+})
+
+test('auto-close locks survive replacement and group moves, and are cleaned up on manual close', async t => {
+  const b = browser()
+  Object.assign(b.sync.TA_SETTING, { autoCloseEnabled: true, autoCloseMinutes: 1 })
+  const group = { id: 7, windowId: 1, title: 'Docs', color: 'blue' }
+  b.groups.set(group.id, group)
+  b.addTab(1, { active: true, groupId: group.id })
+  const worker = startWorker(b)
+  t.after(worker)
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  await worker.setAutoCloseLock('tab', 1, true)
+  await worker.setAutoCloseLock('group', group.id, true)
+
+  b.groups.set(group.id, { ...group, windowId: 2 })
+  b.chrome.tabGroups.onRemoved.emit(group)
+  b.tabs.set(2, { ...b.tabs.get(1), id: 2, windowId: 2 })
+  b.tabs.delete(1)
+  b.chrome.tabs.onReplaced.emit(2, 1)
+  await waitFor(() => b.session[AUTO_CLOSE_LOCKS_KEY].tab[2] === true)
+  assert.deepEqual(b.session[AUTO_CLOSE_LOCKS_KEY], { tab: { 2: true }, group: { 7: true } })
+
+  await b.chrome.tabs.remove(2)
+  b.groups.delete(group.id)
+  b.chrome.tabGroups.onRemoved.emit(group)
+  await waitFor(() => !b.session[AUTO_CLOSE_LOCKS_KEY].group[7])
+  assert.deepEqual(b.session[AUTO_CLOSE_LOCKS_KEY], { tab: {}, group: {} })
+})
 
 test('a failed configuration reload replies explicitly so settings import cannot report a false success', async t => {
   const b = browser()
