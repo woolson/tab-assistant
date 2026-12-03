@@ -24,7 +24,7 @@ TabAssistant automatically organizes new tabs and puts open tabs, bookmarks and 
 | --- | --- |
 | **Rule-based grouping** | Match by domain, regular expression, or a combination of conditions. Enable rules individually or drag them to set their priority. |
 | **On-device semantic search** | After enabling it, use everyday language to find tabs, bookmarks, and pages from your latest 10,000 history entries. |
-| **Quick search** | Search tabs across windows, bookmarks and history from a keyboard-driven palette. Choose a classic or frosted appearance. |
+| **Quick search** | Search tabs across windows, bookmarks and history from a keyboard-driven palette. Choose Classic, Frosted or Liquid Glass. |
 | **Tab management** | Use the toolbar popup or side panel to expand and collapse groups, close tabs in bulk and restore recently closed pages. |
 | **Idle cleanup** | Enable auto-close after a time you choose. Lock an important tab or group to protect it. Auto-close is off by default. |
 

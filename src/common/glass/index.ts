@@ -16,20 +16,46 @@ const styles = `
 /* 毛玻璃由场景层统一裁切，避免模糊层重复裁切圆角产生浅色边缘。 */
 .ta-glass-scene[data-material='frosted'] { overflow: hidden; }
 .ta-glass-scene[data-material='frosted'] .ta-glass-optics { border-radius: 0; background: rgba(var(--qs-glass-rgb),var(--qs-glass-opacity)); backdrop-filter: blur(var(--qs-glass-blur)) saturate(1.5); -webkit-backdrop-filter: blur(var(--qs-glass-blur)) saturate(1.5); }
-.ta-glass-scene[data-material='liquid'] .ta-glass-optics { background: rgba(var(--qs-glass-rgb),.025); backdrop-filter: blur(.25px) contrast(1.2) brightness(1.05) saturate(1.1); box-shadow: inset 0 -8px 20px rgba(0,0,0,.1); }
-.ta-glass-scene[data-material='liquid'][data-theme='dark'] .ta-glass-optics { background-color: rgba(var(--qs-glass-rgb),.48); }
-.ta-glass-readable { display: none; z-index: 1; background: rgba(var(--qs-glass-rgb),calc(var(--qs-glass-opacity) * .65)); backdrop-filter: blur(calc(var(--qs-glass-blur) * .25)); mask-size: 100% 100%; }
-.ta-glass-scene[data-material='liquid'] .ta-glass-readable { display: block; }
-.ta-glass-scene[data-material='liquid'][data-theme='dark'] .ta-glass-readable { background-color: rgba(var(--qs-glass-rgb),calc(.28 + var(--qs-glass-opacity) * .6)); }
-.ta-glass-scene[data-material='liquid'][data-theme='light'][data-dark-backdrop='true'] .ta-glass-readable { background-color: rgba(var(--qs-glass-rgb),.68); }
-.ta-glass-rim { display: none; z-index: 2; box-sizing: border-box; border: .5px solid rgba(255,255,255,.65); border-right-color: rgba(255,255,255,.27); border-bottom-color: rgba(255,255,255,.32);
-  background: linear-gradient(132deg,rgba(255,255,255,.46),rgba(255,255,255,.06) 30%,transparent 52%,rgba(255,255,255,.22)); mask-image: linear-gradient(transparent,transparent); mask-size: 100% 100%; }
+.ta-glass-scene[data-material='liquid'] {
+  --qs-glass-rgb: 250,250,252;
+  --ta-glass-finish: brightness(1.02) saturate(1.85);
+  --ta-glass-edge: rgba(19,19,24,.17);
+  --ta-glass-shade: rgba(19,19,24,.08);
+  --ta-glass-glint: .63;
+}
+.ta-glass-scene[data-material='liquid'][data-theme='dark'] {
+  --qs-glass-rgb: 24,24,27;
+  --ta-glass-finish: brightness(.91) saturate(1.65);
+  --ta-glass-edge: rgba(0,0,0,.34);
+  --ta-glass-shade: rgba(0,0,0,.16);
+  --ta-glass-glint: .36;
+}
+.ta-glass-scene[data-material='liquid'][data-surface='button'] {
+  --qs-glass-rgb: 194,194,201;
+  --ta-glass-fill-opacity: calc(var(--qs-glass-opacity) * .6);
+}
+.ta-glass-scene[data-material='liquid'][data-surface='button'][data-theme='dark'] {
+  --qs-glass-rgb: 82,82,90;
+}
+.ta-glass-scene[data-material='liquid'] .ta-glass-optics {
+  background-color: rgba(var(--qs-glass-rgb),var(--ta-glass-fill-opacity,var(--qs-glass-opacity)));
+  backdrop-filter: blur(var(--qs-glass-blur)) var(--ta-glass-refraction,) var(--ta-glass-finish);
+}
+.ta-glass-rim { display: none; z-index: 1; }
+.ta-glass-scene[data-surface='panel'] .ta-glass-rim {
+  box-shadow: 0 0 0 .5px var(--ta-glass-edge), 1.5px 0 0 -.5px var(--ta-glass-shade), -1.5px 0 0 -.5px var(--ta-glass-shade),
+    inset 0 1px 1px rgba(255,255,255,.12), inset 0 -1px 1px rgba(255,255,255,.1);
+}
+.ta-glass-rim::before { content: ''; position: absolute; inset: 0; border-radius: inherit; corner-shape: inherit;
+  background-color: rgba(255,255,255,var(--ta-glass-glint));
+  mask-image: var(--ta-glass-rim-mask, linear-gradient(transparent,transparent)); mask-size: 100% 100%; }
 .ta-glass-scene[data-material='liquid'] .ta-glass-rim { display: block; }
-.ta-glass-scene[data-material='liquid'][data-theme='dark'] .ta-glass-rim { border-color: rgba(255,255,255,.16); background: linear-gradient(132deg,rgba(255,255,255,.1),transparent 42%,rgba(255,255,255,.04)); }
 @supports (corner-shape: squircle) {
   .ta-glass-scene, .ta-glass-layer { corner-shape: inherit; }
 }
-@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) { .ta-glass-readable { background-color: rgba(var(--qs-glass-rgb),.9) !important; backdrop-filter: blur(20px); } }
+@media (prefers-contrast: more), (prefers-reduced-transparency: reduce) {
+  .ta-glass-scene[data-material='liquid'] .ta-glass-optics { background-color: rgb(var(--qs-glass-rgb)); backdrop-filter: none; }
+}
 `;
 
 function ensureStyles(root: Node) {
@@ -41,31 +67,18 @@ function ensureStyles(root: Node) {
   styledRoots.add(root);
 }
 
-function hasDarkBackdrop(container: HTMLElement) {
-  let element: HTMLElement | null = container.getRootNode() instanceof ShadowRoot ? document.body : container.parentElement;
-  while (element) {
-    const channels = getComputedStyle(element).backgroundColor.match(/[\d.]+/g)?.map(Number);
-    if (channels && channels.length >= 3 && (channels[3] === undefined || channels[3] > .9)) {
-      return (.2126 * channels[0] + .7152 * channels[1] + .0722 * channels[2]) < 85;
-    }
-    element = element.parentElement;
-  }
-  return false;
-}
-
 /** A separate optical plane keeps React content out of backdrop-filter roots. */
-export function createSearchGlass(container: HTMLElement, initial: QuickSearchAppearance): SearchGlassController {
+export function createSearchGlass(container: HTMLElement, initial: QuickSearchAppearance, surface: 'panel' | 'button' = 'panel'): SearchGlassController {
   ensureStyles(container.getRootNode());
   const scene = document.createElement('div');
   scene.className = 'ta-glass-scene';
+  scene.dataset.surface = surface;
   scene.setAttribute('aria-hidden', 'true');
   const optics = document.createElement('div');
   optics.className = 'ta-glass-optics ta-glass-layer';
-  const readable = document.createElement('div');
-  readable.className = 'ta-glass-readable ta-glass-layer';
   const rim = document.createElement('div');
   rim.className = 'ta-glass-rim ta-glass-layer';
-  scene.append(optics, readable, rim);
+  scene.append(optics, rim);
   container.prepend(scene);
   let engine: ReturnType<typeof createLiquidSurface> | undefined;
   let disposed = false;
@@ -78,14 +91,14 @@ export function createSearchGlass(container: HTMLElement, initial: QuickSearchAp
     if (disposed) return;
     const appearance = quickSearchAppearance(value);
     const dark = appearance.theme === 'dark' || appearance.theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    const theme = dark ? 'dark' : 'light';
     const material = appearance.quickSearchMaterial;
-    scene.dataset.material = material === 'liquid' && !supportsRefraction ? 'frosted' : material;
-    scene.dataset.theme = dark ? 'dark' : 'light';
-    scene.dataset.darkBackdrop = String(hasDarkBackdrop(container));
-    Object.entries(quickSearchGlassVariables({ ...appearance, theme: dark ? 'dark' : 'light' })).forEach(([name, value]) => scene.style.setProperty(name, value));
+    scene.dataset.material = material;
+    scene.dataset.theme = theme;
+    Object.entries(quickSearchGlassVariables({ ...appearance, theme })).forEach(([name, value]) => scene.style.setProperty(name, value));
     if (material === 'liquid' && supportsRefraction) {
       if (!engine) {
-        engine = createLiquidSurface(optics, readable, rim);
+        engine = createLiquidSurface(optics, rim);
       }
       engine.update();
     } else removeEngine();

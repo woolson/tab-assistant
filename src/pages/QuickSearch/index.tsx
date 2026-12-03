@@ -146,6 +146,7 @@ const QuickSearch = () => {
   const input = useRef<HTMLInputElement>(null);
   const windowSurface = useRef<HTMLDivElement>(null);
   const windowGlass = useRef<SearchGlassController>();
+  const selectionGlasses = useRef<SearchGlassController[]>([]);
   const resultsViewport = useRef<HTMLDivElement>(null);
   const resultsList = useRef<HTMLDivElement>(null);
   const selection = useRef<HTMLDivElement>(null);
@@ -187,6 +188,7 @@ const QuickSearch = () => {
   const searchAppearance = appearance || snapshot?.appearance;
   const theme = searchAppearance?.theme || 'system';
   const appearanceReady = searchAppearance !== undefined;
+  const liquid = searchAppearance?.quickSearchMaterial === 'liquid';
   const dark = theme === 'dark' || theme !== 'light' && systemDark;
 
   const close = useCallback(() => {
@@ -378,7 +380,22 @@ const QuickSearch = () => {
     return () => { glass.destroy(); windowGlass.current = undefined; };
   }, [appearanceReady]);
   useLayoutEffect(() => {
-    if (searchAppearance) windowGlass.current?.update({ ...searchAppearance, theme: dark ? 'dark' : 'light' });
+    const filterSlider = filterMotion.highlight.current;
+    const resultSlider = selection.current;
+    if (!liquid || !searchAppearance || !filterSlider || !resultSlider) return;
+    const appearance: QuickSearchAppearance = { ...searchAppearance, theme: dark ? 'dark' : 'light' };
+    const glasses = [filterSlider, resultSlider].map(slider => createSearchGlass(slider, appearance, 'button'));
+    selectionGlasses.current = glasses;
+    return () => {
+      glasses.forEach(glass => glass.destroy());
+      selectionGlasses.current = [];
+    };
+  }, [liquid]);
+  useLayoutEffect(() => {
+    if (!searchAppearance) return;
+    const appearance: QuickSearchAppearance = { ...searchAppearance, theme: dark ? 'dark' : 'light' };
+    windowGlass.current?.update(appearance);
+    selectionGlasses.current.forEach(glass => glass.update(appearance));
   }, [searchAppearance, dark]);
   useEffect(() => {
     if (embedded && appearanceReady && !readySent.current) {

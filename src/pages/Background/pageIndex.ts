@@ -1,28 +1,34 @@
 import {
   PAGE_INDEX_ALL_ORIGINS, PAGE_INDEX_ALL_SITES, PAGE_INDEX_CAPTURE, PAGE_INDEX_CONFIG_KEY, PAGE_INDEX_READY,
-  pageIndexDocument, pageIndexGrantForOrigin, pageIndexIdentifiers, pageIndexKey,
+  hasPageOrigin, pageIndexDocument, pageIndexGrantForOrigin, pageIndexIdentifiers, pageIndexKey,
   pageIndexKind, pageIndexOrigin, pageIndexPattern, pageIndexUrl, readPageIndexConfig,
   type IndexedPageContent, type PageIndexConfig, type PageIndexGrant, type PageIndexIssue, type PageIndexSettings,
 } from '../../common/pageIndex'
 import { SEMANTIC_CONFIG_KEY, type SemanticResponse } from '../../common/semanticSearch'
 import { createPageIndexBackfill, pageIndexTab } from './pageIndexBackfill'
+import { setupPageTitleFrames } from './pageTitleFrames'
+import { setupPageTitles } from './pageTitles'
 
 const SCRIPT_ID = 'ta-page-index'
 const SCRIPT_FILE = 'pageIndexContent.bundle.js'
 const ALL_SITES_REQUEST_KEY = 'TA_PAGE_INDEX_ALL_SITES_REQUEST'
-const ALL_SITES_REQUEST_MS = 5 * 60 * 1000
+const siteRequestKey = (origin: string) => `TA_PAGE_INDEX_SITE_REQUEST:${origin}`
+const REQUEST_MS = 5 * 60 * 1000
 type PageIndexHooks = {
   active: () => Promise<boolean>
   configure: (config: PageIndexConfig, purge: boolean) => Promise<void>
   capture: (page: IndexedPageContent, config: PageIndexConfig, current: () => boolean) => Promise<boolean>
 }
 type FrameSender = chrome.runtime.MessageSender & { documentId?: string; documentLifecycle?: string }
+type IndexableTab = chrome.tabs.Tab & { id: number; url: string }
+type AllSitesRequest = { id: string; until: number }
 let hooks: PageIndexHooks | undefined
 let settings: Promise<PageIndexConfig> | undefined
 let changes = Promise.resolve<unknown>(undefined)
 let epoch = 0
 let cleanupRequired = false
 let backfill: ReturnType<typeof createPageIndexBackfill> | undefined
+let pageTitleAccess: ReturnType<typeof setupPageTitles> | undefined
 
 function load() {
   return settings || (settings = chrome.storage.local.get(PAGE_INDEX_CONFIG_KEY)
@@ -43,15 +49,6 @@ function enqueue<T>(operation: () => Promise<T>): Promise<T> {
   return next
 }
 
-function hasOrigin(origin: string): Promise<boolean> {
-  const origins = origin === PAGE_INDEX_ALL_SITES ? PAGE_INDEX_ALL_ORIGINS : [pageIndexPattern(origin)]
-  return new Promise((resolve, reject) => {
-    if (!chrome.permissions?.contains) { resolve(false); return }
-    chrome.permissions.contains({ origins }, granted =>
-      chrome.runtime.lastError ? reject(new Error('permissions')) : resolve(granted))
-  })
-}
-
 function browserOrigin(pattern: string) {
   if (PAGE_INDEX_ALL_ORIGINS.includes(pattern) || pattern === '*://*/*' || pattern === '<all_urls>') return PAGE_INDEX_ALL_SITES
   if (!/^https?:\/\//i.test(pattern) || !pattern.endsWith('/*')) return
@@ -61,7 +58,7 @@ function browserOrigin(pattern: string) {
 }
 
 async function refreshGrants(config: PageIndexConfig): Promise<PageIndexGrant[]> {
-  const granted = await Promise.all(config.grants.map(async grant => await hasOrigin(grant.origin) ? grant : undefined))
+  const granted = await Promise.all(config.grants.map(async grant => await hasPageOrigin(grant.origin) ? grant : undefined))
   return granted.filter((grant): grant is PageIndexGrant => !!grant)
 }
 
@@ -74,17 +71,22 @@ async function removePermission(origin: string): Promise<void> {
 }
 
 function settingsView(config: PageIndexConfig): PageIndexSettings {
+  const allSites = config.grants.some(grant => grant.origin === PAGE_INDEX_ALL_SITES)
   return {
     enabled: config.enabled,
-    allSites: config.grants.some(grant => grant.origin === PAGE_INDEX_ALL_SITES),
+    allSites,
     origins: config.grants.filter(grant => grant.origin !== PAGE_INDEX_ALL_SITES).map(grant => grant.origin).sort(),
   }
 }
 
-async function admitAllSites(grants: PageIndexGrant[], requestId?: string) {
+async function readAllSitesRequest(): Promise<AllSitesRequest | undefined> {
   const stored = await chrome.storage.session?.get(ALL_SITES_REQUEST_KEY)
-  const pending = stored?.[ALL_SITES_REQUEST_KEY]
-  if (!pending || pending.until <= Date.now() || (requestId && pending.id !== requestId) || !await hasOrigin(PAGE_INDEX_ALL_SITES)) return false
+  const request = stored?.[ALL_SITES_REQUEST_KEY]
+  return request?.forTitles ? undefined : request
+}
+
+async function admitAllSites(grants: PageIndexGrant[], pending: AllSitesRequest | undefined) {
+  if (!pending || pending.until <= Date.now() || !await hasPageOrigin(PAGE_INDEX_ALL_SITES)) return false
   addAllSitesGrant(grants)
   return true
 }
@@ -93,15 +95,16 @@ function addAllSitesGrant(grants: PageIndexGrant[]) {
   if (!grants.some(grant => grant.origin === PAGE_INDEX_ALL_SITES)) grants.push({ origin: PAGE_INDEX_ALL_SITES, id: crypto.randomUUID() })
 }
 
+const injectMain = (tabId: number) => chrome.scripting.executeScript({ target: { tabId }, files: [SCRIPT_FILE] })
+
 async function injectTab(tabId: number, url: string) {
-  const injectMain = () => chrome.scripting.executeScript({ target: { tabId }, files: [SCRIPT_FILE] })
-  if (pageIndexKind(url) !== 'wap') { await injectMain().catch(() => {}); return }
+  if (pageIndexKind(url) !== 'wap') { await injectMain(tabId).catch(() => {}); return }
   // Existing pages can contain frames Chrome cannot inject into. Preserve main-frame coverage in that case.
   await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: [SCRIPT_FILE] })
-    .catch(() => injectMain().catch(() => {}))
+    .catch(() => injectMain(tabId).catch(() => {}))
 }
 
-function eligibleTab(tab: chrome.tabs.Tab, config: PageIndexConfig): tab is chrome.tabs.Tab & { id: number; url: string } {
+function eligibleTab(tab: chrome.tabs.Tab, config: PageIndexConfig): tab is IndexableTab {
   const origin = pageIndexUrl(tab.url)?.origin
   return pageIndexTab(tab) && !!origin && !!pageIndexGrantForOrigin(config.grants, origin)
 }
@@ -110,10 +113,10 @@ async function syncScripts(config: PageIndexConfig, scan: boolean) {
   if (!chrome.scripting?.getRegisteredContentScripts || !hooks) return
   const active = config.enabled && await hooks.active()
   const scope = settingsView(config)
-  const matches = !active ? [] : scope.allSites ? PAGE_INDEX_ALL_ORIGINS.slice().sort() : scope.origins.map(pageIndexPattern)
+  const matches = !active ? [] : (scope.allSites ? PAGE_INDEX_ALL_ORIGINS.slice() : scope.origins.map(pageIndexPattern)).sort()
   const [script] = await chrome.scripting.getRegisteredContentScripts({ ids: [SCRIPT_ID] })
+  if (!active) backfill?.cancel()
   if (!matches.length) {
-    backfill?.cancel()
     if (script) await chrome.scripting.unregisterContentScripts({ ids: [SCRIPT_ID] })
     return
   }
@@ -125,9 +128,10 @@ async function syncScripts(config: PageIndexConfig, scan: boolean) {
     chrome.tabs.query({}),
     chrome.tabs.query({ active: true, lastFocusedWindow: true }),
   ])
-  const candidates = tabs.filter(tab => eligibleTab(tab, config))
+  const candidates = tabs.filter((tab): tab is IndexableTab => eligibleTab(tab, config))
   await backfill?.schedule(candidates.filter(tab => tab.id !== foreground?.id), config.revision)
-  if (foreground && eligibleTab(foreground, config)) void injectTab(foreground.id, foreground.url).catch(() => {})
+  const current = candidates.find(tab => tab.id === foreground?.id)
+  if (current) void injectTab(current.id, current.url)
 }
 
 async function apply(config: PageIndexConfig, enabled: boolean, grants: PageIndexGrant[], scan: boolean, purge = false) {
@@ -147,7 +151,9 @@ async function apply(config: PageIndexConfig, enabled: boolean, grants: PageInde
 }
 
 export function controlPageIndex(action: unknown, originValue: unknown): Promise<SemanticResponse> {
-  if (!['status', 'enable', 'disable', 'add', 'remove', 'request-all', 'finish-all', 'decline-all', 'use-all', 'remove-all', 'retry'].includes(action as string)) {
+  if (typeof action !== 'string') return Promise.resolve({ ok: false })
+  const allSitesPrompt = ['request-all', 'finish-all', 'decline-all'].includes(action)
+  if (!allSitesPrompt && !['status', 'enable', 'disable', 'request-add', 'decline-add', 'add', 'remove', 'use-all', 'remove-all', 'retry'].includes(action)) {
     return Promise.resolve({ ok: false })
   }
   if (action !== 'status') epoch++
@@ -157,33 +163,36 @@ export function controlPageIndex(action: unknown, originValue: unknown): Promise
     const grantRevoked = grants.length < config.grants.length
     if (action === 'use-all') {
       // This action is sent only on an explicit settings click. Browser access alone never enables indexing.
-      if (!await hasOrigin(PAGE_INDEX_ALL_SITES)) return { ok: false, pageIndexIssue: 'permission' as const }
+      if (!await hasPageOrigin(PAGE_INDEX_ALL_SITES)) return { ok: false, pageIndexIssue: 'permission' as const }
       addAllSitesGrant(grants)
       const result = await apply(config, true, grants, true, grantRevoked)
       await chrome.storage.session?.remove?.(ALL_SITES_REQUEST_KEY)
       return result
     }
     if (action === 'retry') return apply(config, config.enabled, grants, true, grantRevoked)
-    if (action === 'disable' || action === 'remove-all') await chrome.storage.session?.remove?.(ALL_SITES_REQUEST_KEY)
-    if (action === 'request-all' || action === 'finish-all' || action === 'decline-all') {
+    if (action === 'remove-all' || action === 'disable') {
+      await chrome.storage.session?.remove?.(ALL_SITES_REQUEST_KEY)
+    }
+    if (allSitesPrompt) {
       if (typeof originValue !== 'string' || !/^[\w-]{1,120}$/.test(originValue)) return { ok: false }
       if (action === 'request-all') {
-        await chrome.storage.session.set({ [ALL_SITES_REQUEST_KEY]: { id: originValue, until: Date.now() + ALL_SITES_REQUEST_MS } })
+        const pending = { id: originValue, until: Date.now() + REQUEST_MS }
+        await chrome.storage.session.set({ [ALL_SITES_REQUEST_KEY]: pending })
         return apply(config, true, grants, !config.enabled, grantRevoked)
       }
-      const stored = await chrome.storage.session.get(ALL_SITES_REQUEST_KEY)
-      const pending = stored[ALL_SITES_REQUEST_KEY]
+      const pending = await readAllSitesRequest()
+      const request = pending?.id === originValue ? pending : undefined
       if (action === 'decline-all') {
-        if (pending?.id === originValue) await chrome.storage.session.remove(ALL_SITES_REQUEST_KEY)
+        if (request) await chrome.storage.session.remove(ALL_SITES_REQUEST_KEY)
         return apply(config, config.enabled, grants, false, grantRevoked)
       }
       if (!config.enabled) return { ok: false, pageIndex: settingsView(config), pageIndexIssue: 'settings' as const }
       const alreadyAllowed = grants.some(grant => grant.origin === PAGE_INDEX_ALL_SITES)
-      if (!alreadyAllowed && !await admitAllSites(grants, originValue)) {
+      if (!alreadyAllowed && !await admitAllSites(grants, request)) {
         return { ok: false, pageIndex: settingsView(config), pageIndexIssue: 'permission' as const }
       }
       const result = await apply(config, true, grants, !alreadyAllowed, grantRevoked)
-      if (pending?.id === originValue) await chrome.storage.session.remove(ALL_SITES_REQUEST_KEY)
+      if (request) await chrome.storage.session.remove(ALL_SITES_REQUEST_KEY)
       return result
     }
     if (action === 'remove-all') {
@@ -191,74 +200,101 @@ export function controlPageIndex(action: unknown, originValue: unknown): Promise
       try { await removePermission(PAGE_INDEX_ALL_SITES) } catch { return { ...result, ok: false } }
       return result
     }
-    const origin = pageIndexOrigin(originValue)
-    if (action === 'add' || action === 'remove') {
+    if (['request-add', 'decline-add', 'add', 'remove'].includes(action)) {
+      const origin = pageIndexOrigin(originValue)
       if (!origin) return { ok: false }
-      if (action === 'add') {
-        if (!await hasOrigin(origin)) return { ok: false }
-        if (!grants.some(grant => grant.origin === origin)) grants.push({ origin, id: crypto.randomUUID() })
-      } else {
+      const key = siteRequestKey(origin)
+      if (action === 'decline-add' || action === 'remove') await chrome.storage.session.remove(key)
+      if (action === 'decline-add') return { ok: true, pageIndex: settingsView(config) }
+      if (action === 'remove') {
         const result = await apply(config, config.enabled, grants.filter(grant => grant.origin !== origin), false, true)
         try { await removePermission(origin) } catch { return { ...result, ok: false } }
         return result
       }
+      if (!await hasPageOrigin(origin)) {
+        if (action !== 'request-add') return { ok: false }
+        await chrome.storage.session.set({ [key]: Date.now() + REQUEST_MS })
+        return { ok: true, pageIndex: settingsView(config) }
+      }
+      const added = !grants.some(grant => grant.origin === origin)
+      if (added) grants.push({ origin, id: crypto.randomUUID() })
+      await chrome.storage.session.remove(key)
+      return apply(config, config.enabled, grants, added, grantRevoked)
     }
     const enabled = action === 'enable' || action !== 'disable' && config.enabled
     if (action === 'status' && !grantRevoked && !cleanupRequired) {
       const pageIndex = settingsView(config)
-      if (!pageIndex.allSites && await hasOrigin(PAGE_INDEX_ALL_SITES)) pageIndex.browserAllSites = true
+      if (!pageIndex.allSites && await hasPageOrigin(PAGE_INDEX_ALL_SITES)) pageIndex.browserAllSites = true
       return { ok: true, pageIndex }
     }
-    return apply(config, enabled, grants, action === 'add' || action === 'enable', grants.length < config.grants.length)
+    return apply(config, enabled, grants, action === 'enable', grants.length < config.grants.length)
   })
 }
 
-async function access(sender: FrameSender, visible: boolean) {
+async function documentMatchesUrl(tabId: number, documentId: string, url: string) {
+  const target = { tabId, documentIds: [documentId] }
+  const [frame] = await chrome.scripting.executeScript({ target, func: () => location.href }).catch(() => [])
+  return frame?.result === url
+}
+
+async function captureGrants(config: PageIndexConfig, origins: string[]) {
+  const grants = Array.from(new Set(origins), origin => pageIndexGrantForOrigin(config.grants, origin))
+  if (!grants.every((grant): grant is PageIndexGrant => !!grant)) return
+  const all = config.grants.find(grant => grant.origin === PAGE_INDEX_ALL_SITES)
+  const requiredOrigins = new Set(grants.map(grant => grant.id === all?.id ? PAGE_INDEX_ALL_SITES : grant.origin))
+  if ((await Promise.all(Array.from(requiredOrigins, hasPageOrigin))).every(Boolean)) return grants
+}
+
+async function access(sender: FrameSender, visible: boolean, observedUrl?: string) {
   if (!hooks || sender.id !== chrome.runtime.id || sender.tab?.id === undefined || sender.tab.incognito || !sender.url ||
     sender.documentLifecycle && sender.documentLifecycle !== 'active') return
   const frame = Boolean(sender.frameId)
-  if (frame && sender.tab.url && pageIndexKind(sender.tab.url) !== 'wap' || !await hooks.active()) return
-  const config = await pageIndexConfig()
-  if (!config.enabled) return
+  if (frame && sender.tab.url && pageIndexKind(sender.tab.url) !== 'wap') return
   const source = pageIndexUrl(sender.url)
   const tab = await chrome.tabs.get(sender.tab.id).catch(() => undefined)
   const top = pageIndexUrl(tab?.url)
   if (!source || !top || !tab || tab.incognito) return
-  const shouldBeForeground = tab.active && visible
+  const kind = pageIndexKind(top.href)
+  if (frame ? kind !== 'wap' : source.origin !== top.origin) return
+  // Chromium can keep the original sender URL after a same-document navigation.
+  const verifyTopDocument = !frame && source.href !== top.href
+  if (verifyTopDocument && pageIndexUrl(observedUrl)?.href !== top.href) return
+  const config = await pageIndexConfig()
+  const title = !frame && pageIndexTab(tab) && await pageTitleAccess?.(top)
+  const indexing = config.enabled && await hooks.active()
+  const shouldBeForeground = indexing && tab.active && visible
   const foreground = shouldBeForeground && (typeof tab.windowId !== 'number' || !chrome.windows?.get ||
     (await chrome.windows.get(tab.windowId).catch(() => undefined))?.focused === true)
-  const background = foreground ? undefined : backfill?.authorize(sender.tab.id, tab.url || '')
-  if (!foreground && !background) return
-  const kind = pageIndexKind(top.href)
-  if (frame ? kind !== 'wap' : source.href !== top.href) return
-  const origins = Array.from(new Set([top.origin, source.origin]))
-  const grants = origins.map(origin => pageIndexGrantForOrigin(config.grants, origin))
-  if (!grants.every((grant): grant is PageIndexGrant => !!grant)) return
-  const all = config.grants.find(grant => grant.origin === PAGE_INDEX_ALL_SITES)
-  const requiredOrigins = new Set(grants.map(grant => grant.id === all?.id ? PAGE_INDEX_ALL_SITES : grant.origin))
-  if (!(await Promise.all(Array.from(requiredOrigins, hasOrigin))).every(Boolean)) return
+  const background = indexing && !foreground ? backfill?.authorize(sender.tab.id, tab.url || '') : undefined
+  const grants = foreground || background ? await captureGrants(config, [top.origin, source.origin]) : undefined
+  if (!grants && !title) return
+  if (verifyTopDocument && (!sender.documentId || !await documentMatchesUrl(sender.tab.id, sender.documentId, top.href))) return
   const identifiers = pageIndexIdentifiers(top.href)
   const frameIdentifiers = frame ? pageIndexIdentifiers(source.href) : {}
   if (frame && pageIndexKind(source.href) !== 'wap' && (!identifiers.appid || frameIdentifiers.appid !== identifiers.appid)) return
   if (Object.keys(frameIdentifiers).some(key => identifiers[key] !== undefined && identifiers[key] !== frameIdentifiers[key])) return
-  return { config, grants, source, top, frame, kind, background, identifiers: { ...identifiers, ...frameIdentifiers } }
+  return { config, grants, source: frame ? source : top, top, frame, kind, background: grants ? background : undefined, title, identifiers: { ...identifiers, ...frameIdentifiers } }
 }
 
 async function receive(message: { type: string; visible?: boolean; url?: string; tabUrl?: string; summary?: unknown }, sender: FrameSender) {
   const observedAt = Date.now()
   const currentEpoch = epoch
-  const page = await access(sender, message.visible === true)
+  const page = await access(sender, message.visible === true, message.url)
   if (!page) return { ok: false, stop: true }
-  if (currentEpoch !== epoch || !hooks || page.background && !page.background()) return { ok: false }
-  if (message.type === PAGE_INDEX_READY) return { ok: true, kind: page.kind, tabUrl: page.top.href, backfill: !!page.background }
+  const canIndex = currentEpoch === epoch && (!page.background || page.background())
+  if (message.type === PAGE_INDEX_READY) {
+    const index = !!page.grants && canIndex
+    if (!index && !page.title) return { ok: false }
+    return { ok: true, kind: page.kind, tabUrl: page.top.href, backfill: index && !!page.background,
+      ...(page.title ? { title: true } : {}), ...(!index ? { index: false } : {}) }
+  }
+  if (!canIndex || !hooks || !page.grants) return { ok: false }
   if (pageIndexUrl(message.url)?.href !== page.source.href || page.frame && message.tabUrl !== page.top.href) return { ok: false, restart: true }
   const evidence = pageIndexDocument(message.summary, page.kind)
   if (!evidence) { backfill?.completed(sender.tab!.id!); return { ok: true } }
   if (page.frame) {
     if (!sender.documentId) return { ok: false }
-    const target = { tabId: sender.tab!.id!, documentIds: [sender.documentId] }
-    const frames = await chrome.scripting.executeScript({ target, func: () => location.href }).catch(() => [])
-    if (frames[0]?.result !== page.source.href) return { ok: false, restart: true }
+    if (!await documentMatchesUrl(sender.tab!.id!, sender.documentId, page.source.href)) return { ok: false, restart: true }
   }
   const key = await pageIndexKey(page.top.href)
   const tab = await chrome.tabs.get(sender.tab!.id!).catch(() => undefined)
@@ -273,6 +309,8 @@ async function receive(message: { type: string; visible?: boolean; url?: string;
 export function setupPageIndex(callbacks: PageIndexHooks) {
   hooks = callbacks
   backfill = createPageIndexBackfill(injectTab)
+  pageTitleAccess = setupPageTitles(SCRIPT_FILE, injectMain)
+  setupPageTitleFrames(SCRIPT_FILE, pageTitleAccess)
   chrome.runtime.onMessage?.addListener((message, sender, respond) => {
     if (message?.type !== PAGE_INDEX_READY && message?.type !== PAGE_INDEX_CAPTURE) return false
     void receive(message, sender).then(respond, () => respond({ ok: false }))
@@ -285,10 +323,17 @@ export function setupPageIndex(callbacks: PageIndexHooks) {
       const grants = await refreshGrants({ ...config, grants: config.grants.filter(grant => !removed.includes(grant.origin)) })
       for (const origin of added) {
         if (origin === PAGE_INDEX_ALL_SITES) continue
-        if (!grants.some(grant => grant.origin === origin) && await hasOrigin(origin)) grants.push({ origin, id: crypto.randomUUID() })
+        const key = siteRequestKey(origin)
+        const until = (await chrome.storage.session.get(key))[key]
+        if (typeof until !== 'number') continue
+        await chrome.storage.session.remove(key)
+        if (until > Date.now() && !grants.some(grant => grant.origin === origin) && await hasPageOrigin(origin)) grants.push({ origin, id: crypto.randomUUID() })
       }
-      const allAccepted = config.enabled && (startup || added.includes(PAGE_INDEX_ALL_SITES)) && await admitAllSites(grants)
-      if (config.revision || grants.length) await apply(config, config.enabled, grants, startup || added.length > 0, startup || removed.length > 0 || grants.length < config.grants.length)
+      const pending = startup || added.includes(PAGE_INDEX_ALL_SITES) ? await readAllSitesRequest() : undefined
+      const allAccepted = config.enabled && await admitAllSites(grants, pending)
+      if (config.revision || grants.length) {
+        await apply(config, config.enabled, grants, startup || added.length > 0, startup || removed.length > 0 || grants.length < config.grants.length)
+      } else if (startup) await syncScripts(config, false)
       if (allAccepted) await chrome.storage.session?.remove(ALL_SITES_REQUEST_KEY)
     }).catch(() => {})
   }
@@ -304,9 +349,10 @@ export function setupPageIndex(callbacks: PageIndexHooks) {
   function captureActivated(tabId: number) {
     void (async () => {
       const config = await pageIndexConfig()
-      if (!config.enabled || !await callbacks.active()) return
       const tab = await chrome.tabs.get(tabId)
-      if (tab.active && eligibleTab(tab, config)) await injectTab(tabId, tab.url)
+      if (tab.active && eligibleTab(tab, config) && config.enabled && await callbacks.active()) {
+        await injectTab(tabId, tab.url)
+      }
     })().catch(() => {})
   }
   chrome.tabs.onActivated?.addListener(({ tabId }) => captureActivated(tabId))

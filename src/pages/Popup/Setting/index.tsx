@@ -11,6 +11,7 @@ import { TabAssistantConfig, ThemeMode, ToolbarEntryMode } from '@/pages/Backgro
 import { languageOptions, TranslationKey, useI18n } from '@/common/i18n';
 import { requestClearAiDecisionLog } from '@/pages/Background/aiDecisionLog';
 import QuickSearchSettings from './QuickSearchSettings';
+import PageTitleSettings from './PageTitleSettings';
 import SettingsTabs, { settingsGuideTab, settingsPanelId, settingsTabId, settingsTabIndex, type SettingsGuideSection, type SettingsTab } from './SettingsTabs';
 import { quickSearchAppearance } from '@/common/quickSearchAppearance';
 import { chooseSettingsFile, importSettingsFile, openSettingsImportPage, SettingsTransferError } from '@/common/settingsTransfer';
@@ -297,6 +298,10 @@ export const Setting = memo<SettingProps>(({
                 <QuickSearchSettings highlightSection={highlightSection} />
               </SettingsPanel>
 
+              <SettingsPanel tab="titles" activeTab={activeTab}>
+                <PageTitleSettings active={activeTab === 'titles'} />
+              </SettingsPanel>
+
               <SettingsPanel tab="groupNaming" activeTab={activeTab}>
                 <section className="settings-section">
                   <h2><span />{t('groupNamingSection')}</h2>
@@ -372,10 +377,10 @@ export const Setting = memo<SettingProps>(({
           </div>
         </div>
 
-        <div className="settings-footer">
+        {activeTab !== 'titles' && <div className="settings-footer">
           <span>{t('settingsSyncHint')}</span>
           <Button htmlType="submit" type="primary" disabled={!settingsLoaded || savingDecisionLog || importing}>{t('saveSettings')}</Button>
-        </div>
+        </div>}
       </Form>
     </section>
   );

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { quickSearchAppearance, quickSearchGlassVariables } from './quickSearchAppearance.ts'
 
-test('legacy settings and saved Liquid Glass use frosted glass without changing stored preferences', () => {
+test('legacy settings default to frosted and saved Liquid Glass keeps its material', () => {
   assert.deepEqual(quickSearchAppearance(), { quickSearchMaterial: 'frosted', quickSearchTransparency: 45, quickSearchBlur: 24, theme: 'system' })
   const stored = { quickSearchMaterial: 'liquid', quickSearchTransparency: 63, quickSearchBlur: 32, theme: 'dark' }
-  assert.deepEqual(quickSearchAppearance(stored), { ...stored, quickSearchMaterial: 'frosted' })
+  assert.deepEqual(quickSearchAppearance(stored), stored)
   assert.equal(stored.quickSearchMaterial, 'liquid')
   assert.equal(quickSearchAppearance({ theme: 'dark' }).theme, 'dark')
 })
@@ -31,4 +31,16 @@ test('frosted presets follow the theme, ignore legacy controls and preserve the 
     }
   }
   assert.equal(quickSearchGlassVariables(quickSearchAppearance({ quickSearchMaterial: 'classic', quickSearchTransparency: 80 }))['--qs-glass-opacity'], '1.00')
+})
+
+test('Liquid Glass softens the backdrop with the same blur curve in both themes', () => {
+  const appearance = quickSearchAppearance({ quickSearchMaterial: 'liquid', quickSearchTransparency: 63, quickSearchBlur: 32, theme: 'light' })
+  assert.deepEqual(quickSearchGlassVariables(appearance), { '--qs-glass-opacity': '0.60', '--qs-glass-blur': '9px', '--qs-corner-radius': '38px' })
+  assert.deepEqual(quickSearchGlassVariables({ ...appearance, theme: 'dark' }), { '--qs-glass-opacity': '0.67', '--qs-glass-blur': '9px', '--qs-corner-radius': '38px' })
+  for (const theme of ['light', 'dark']) {
+    const defaults = quickSearchAppearance({ quickSearchMaterial: 'liquid', theme })
+    assert.equal(quickSearchGlassVariables(defaults)['--qs-glass-blur'], '5px')
+  }
+  assert.equal(quickSearchGlassVariables({ ...appearance, quickSearchBlur: 8 })['--qs-glass-blur'], '5px')
+  assert.equal(quickSearchGlassVariables({ ...appearance, quickSearchBlur: 40 })['--qs-glass-blur'], '11px')
 })

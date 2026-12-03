@@ -47,6 +47,9 @@ export function useFilterMotion(filter: QuickSearchFilter, viewport: RefObject<H
       oldSelection.dataset.animate = 'false';
       oldSelection.style.transform = style.transform;
       oldSelection.style.height = style.height;
+      // The outgoing copy keeps the glass rim and tint. Its SVG filter belongs to the live slider.
+      oldSelection.querySelector('.ta-glass-defs')?.remove();
+      oldSelection.querySelector<HTMLElement>('.ta-glass-optics')?.style.removeProperty('--ta-glass-refraction');
     }
     clone.style.transform = transform;
     container.append(clone);

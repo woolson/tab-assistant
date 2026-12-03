@@ -26,3 +26,12 @@ test('repeated injections of one build preserve the renderer and its unique filt
   runInContext(compiled, world);
   assert.equal(world.__taCreateSearchGlass, first);
 });
+
+test('an already-open overlay can attach the renderer after the bundle arrives', () => {
+  const renderer = () => {};
+  let rendererAtUpgrade;
+  const world = createContext({ exports: {}, require: () => ({ createSearchGlass: renderer }), __webpack_hash__: 'new-build',
+    __taQuickSearchOverlay: { upgradeSurface: () => { rendererAtUpgrade = world.__taCreateSearchGlass; } } });
+  runInContext(compiled, world);
+  assert.equal(rendererAtUpgrade, renderer);
+});

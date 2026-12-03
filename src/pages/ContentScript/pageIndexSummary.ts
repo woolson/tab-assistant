@@ -6,8 +6,11 @@ const PRIVATE_REGIONS = [
   '[hidden]', '[inert]', '[aria-hidden="true"]', '[role="dialog"]', '[role="log"]',
   '.comments', '#comments', '[data-sensitive]', '[data-private]',
 ].join(',')
-const DATA_REGIONS = 'table, [role="grid"], [role="table"], pre, code, nav, aside, footer, [role="navigation"], .ant-menu, .next-menu'
+const DATA_REGIONS = 'table, [role="grid"], [role="table"], pre, code, nav, aside, footer, [role="navigation"], [role="menu"], [role="menubar"], .ant-menu, .next-menu, .semi-navigation'
 const HIDDEN_REGIONS = '[hidden], [inert], [aria-hidden="true"]'
+const PROSE_REGIONS = `${PRIVATE_REGIONS}, ${DATA_REGIONS}, header, button, [role="button"], [role="tab"], [role="status"], [aria-busy="true"]`
+const CONTENT_ROOTS = 'main, [role="main"], article, [role="document"], .ant-layout-content, .next-shell-main, .next-shell-content, .semi-layout-content'
+const LOADING_TEXT = /^(?:\s*(?:(?:正在|数据)?加载中|请稍候|loading|please wait|暂无数据|no data)[\s.…。!！]*)$/i
 
 function visible(element: Element | null, excluded = PRIVATE_REGIONS): boolean {
   if (!element || element.closest(excluded)) return false
@@ -18,17 +21,19 @@ function visible(element: Element | null, excluded = PRIVATE_REGIONS): boolean {
   return true
 }
 
-function fieldText(element: Element | null, max = 96): string {
-  if (!element || !visible(element)) return ''
+export { CONTENT_ROOTS as PAGE_INDEX_CONTENT_ROOTS, visible as pageIndexElementVisible, LOADING_TEXT as PAGE_INDEX_LOADING_TEXT }
+
+function fieldText(element: Element | null, max = 96, excluded = PRIVATE_REGIONS, maxNodes = 32): string {
+  if (!element || !visible(element, excluded)) return ''
   const walker = element.ownerDocument.createTreeWalker(element, 4)
   const parts: string[] = []
   let length = 0
-  for (let index = 0; index < 32 && length < max; index++) {
+  for (let index = 0; index < maxNodes && length < max; index++) {
     const node = walker.nextNode()
     if (!node) break
-    if (!visible(node.parentElement)) continue
+    if (!visible(node.parentElement, excluded)) continue
     const text = pageIndexText(node.nodeValue, max - length)
-    if (text) { parts.push(text); length += text.length + 1 }
+    if (text && !LOADING_TEXT.test(text)) { parts.push(text); length += text.length + 1 }
   }
   return parts.join(' ')
 }
@@ -54,14 +59,17 @@ function namedFields(root: ParentNode): Map<string, Element> {
   return fields
 }
 
-export function readPageIndexSummary(doc: Document, kind: PageIndexKind): PageIndexSummary {
-  const root = doc.querySelector('main, [role="main"], article, [role="document"], .ant-layout-content, .next-shell-main, .next-shell-content') || doc.body
-  if (!root || Array.from(doc.querySelectorAll('input[type="password"], input[autocomplete="one-time-code"]'))
+export function readPageIndexSummary(doc: Document, kind: PageIndexKind, nativeTitle = doc.title): PageIndexSummary {
+  if (Array.from(doc.querySelectorAll('input[type="password"], input[autocomplete="one-time-code"]'))
     .some(input => visible(input, HIDDEN_REGIONS))) return {}
-  const title = pageIndexText(doc.title, 80)
+  const root = Array.from(doc.querySelectorAll(CONTENT_ROOTS)).slice(0, 16).find(node => fieldText(node, 32)) || doc.body
+  if (!root) return {}
+  const title = pageIndexText(nativeTitle, 80)
   const heading = first(root, 'h1, [role="heading"][aria-level="1"], .ant-page-header-heading-title, .next-page-header-title', 80, true) ||
     first(root, 'h2, h3, [role="heading"]', 80, true)
-  const breadcrumb = first(doc, '.ant-breadcrumb, .next-breadcrumb, [data-page-breadcrumb]') || first(root, '[aria-current="page"]')
+  const breadcrumb = first(doc, '.ant-breadcrumb, .next-breadcrumb, [data-page-breadcrumb]') ||
+    first(doc, '[aria-current="page"], .ant-menu-item-selected, .next-menu-item-selected, .semi-navigation-item-selected') ||
+    first(doc, 'nav button[data-menu-key][class*="_navItemActive__"] [class*="_navItemLabelText__"]', 48)
   const selected = first(root, '[role="tab"][aria-selected="true"], .ant-tabs-tab-active, .next-tabs-tab.active', 32)
   const section = Array.from(new Set([breadcrumb, heading, selected].filter(Boolean))).join(' › ')
 
@@ -85,9 +93,10 @@ export function readPageIndexSummary(doc: Document, kind: PageIndexKind): PageIn
   }
 
   const paragraphSelector = kind === 'document' ? 'p, [data-block-type="paragraph"]' : 'p'
+  const entity = first(root, '[data-agent-name], [data-app-name], [data-application-name], [data-page-title], .agent-name, .app-name, .page-title', 64, true)
   const paragraphs = Array.from(root.querySelectorAll(paragraphSelector)).slice(0, 24)
-    .filter(node => !node.closest(DATA_REGIONS))
-    .map(node => fieldText(node, 110)).filter(Boolean).slice(0, 2)
+    .map(node => fieldText(node, 110, PROSE_REGIONS)).filter(Boolean).slice(0, 2)
+  const prose = paragraphs.length ? paragraphs : [fieldText(root, 140, PROSE_REGIONS, 160)]
   const description = kind === 'web' ? pageIndexText(doc.querySelector('meta[name="description"], meta[property="og:description"]')?.getAttribute('content'), 100) : ''
-  return { title, section, detail: Array.from(new Set([description, ...paragraphs].filter(Boolean))).join(' ') }
+  return { title, ...(entity ? { entity } : {}), section, detail: Array.from(new Set([...prose, description].filter(Boolean))).join(' ') }
 }

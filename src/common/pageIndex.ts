@@ -79,6 +79,25 @@ export function pageIndexOrigin(value: unknown): string | undefined {
 
 export function pageIndexPattern(origin: string): string { return `${origin}/*` }
 
+export function hasPageOrigin(origin: string): Promise<boolean> {
+  return hasPageOrigins(origin === PAGE_INDEX_ALL_SITES ? PAGE_INDEX_ALL_ORIGINS : [pageIndexPattern(origin)])
+}
+
+export function hasPageOrigins(origins: string[]): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    if (!chrome.permissions?.contains) { resolve(false); return }
+    chrome.permissions.contains({ origins }, granted =>
+      chrome.runtime.lastError ? reject(new Error('permissions')) : resolve(granted))
+  })
+}
+
+export function requestPageOrigins(origins: string[]): Promise<boolean> {
+  return new Promise((resolve, reject) => {
+    chrome.permissions.request({ origins }, granted =>
+      chrome.runtime.lastError ? reject(new Error('permissions')) : resolve(granted))
+  })
+}
+
 export function readPageIndexConfig(value: unknown): PageIndexConfig {
   const stored = value as Partial<PageIndexConfig> | null
   const grants: PageIndexGrant[] = []
@@ -91,7 +110,8 @@ export function readPageIndexConfig(value: unknown): PageIndexConfig {
     grants.push({ origin: grant.origin, id: grant.id })
   }
   const revision = stored?.revision
-  return { enabled: stored?.enabled === true, revision: typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0 ? revision : 0, grants }
+  return { enabled: stored?.enabled === true, revision: typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0 ? revision : 0,
+    grants }
 }
 
 export function pageIndexGrantForOrigin(grants: PageIndexGrant[], origin: string): PageIndexGrant | undefined {

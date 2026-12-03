@@ -61,6 +61,7 @@ const QuickSearchSettings: React.FC<{ highlightSection?: SettingsGuideSection }>
         <Segmented block options={[
           { value: 'classic', label: t('quickSearchClassic') },
           { value: 'frosted', label: t('quickSearchFrosted') },
+          { value: 'liquid', label: t('quickSearchLiquid') },
         ]} />
       </Form.Item>
       <Form.Item className="quick-search-shortcut-setting" label={t('quickSearchShortcut')}>

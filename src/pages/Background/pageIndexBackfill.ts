@@ -26,7 +26,7 @@ function isIdle(): Promise<boolean> {
   return new Promise(resolve => chrome.idle.queryState(IDLE_SECONDS, state => resolve(state === 'idle')))
 }
 
-async function injectWithTimeout(operation: Promise<unknown>) {
+export async function injectWithTimeout(operation: Promise<unknown>) {
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
     await Promise.race([

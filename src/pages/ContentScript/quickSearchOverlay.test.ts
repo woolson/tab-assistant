@@ -89,22 +89,23 @@ function page(reducedMotion = false, glassRuntime: 'available' | 'missing' | 'fa
     local: { set: async (value: any) => { writes.push(value); Object.assign(saved, value) } },
     onChanged: { addListener: (callback: (changes: any, area: string) => void) => storageListeners.add(callback), removeListener: (callback: (changes: any, area: string) => void) => storageListeners.delete(callback) },
   } }
+  const createGlass = (container: Element, appearance: any) => {
+    const scene = new Element('div');
+    scene.className = 'ta-glass-scene';
+    container.append(scene);
+    if (glassRuntime === 'fails-to-start') throw new Error('Glass did not initialize');
+    const state = { destroyed: false, appearance };
+    glassControllers.push(state);
+    return {
+      update: (next: any) => {
+        if (glassRuntime === 'fails-to-update') throw new Error('Glass update failed');
+        state.appearance = next;
+      },
+      destroy: () => { state.destroyed = true; scene.remove() },
+    };
+  };
   const context = createContext({ document, window, URL, chrome,
-    __taCreateSearchGlass: glassRuntime === 'missing' ? undefined : (container: Element, appearance: any) => {
-      const scene = new Element('div');
-      scene.className = 'ta-glass-scene';
-      container.append(scene);
-      if (glassRuntime === 'fails-to-start') throw new Error('Glass did not initialize');
-      const state = { destroyed: false, appearance };
-      glassControllers.push(state);
-      return {
-        update: (next: any) => {
-          if (glassRuntime === 'fails-to-update') throw new Error('Glass update failed');
-          state.appearance = next;
-        },
-        destroy: () => { state.destroyed = true; scene.remove() },
-      };
-    },
+    __taCreateSearchGlass: glassRuntime === 'missing' ? undefined : createGlass,
     setTimeout: (callback: () => void, delay: number) => { const id = ++nextTimer; timers.set(id, { callback, at: now + delay }); return id },
     clearTimeout: (id: number) => { timers.delete(id) },
   })
@@ -115,6 +116,7 @@ function page(reducedMotion = false, glassRuntime: 'available' | 'missing' | 'fa
   const url = 'chrome-extension://fixture/quick-search.html?mode=overlay&session=private'
   return { manage, url, elements, root, focused, document, window, documentEvents, windowEvents, focusMessages, saved, writes, timers, advance, storageListeners, themeListeners, glassControllers,
     Error: runInContext('Error', context) as ErrorConstructor,
+    loadRenderer: () => { context.__taCreateSearchGlass = createGlass; context.__taQuickSearchOverlay?.upgradeSurface?.() },
     changeSettings: (setting: any, area = 'sync') => storageListeners.forEach(callback => callback({ TA_SETTING: { newValue: setting } }, area)),
     setSystemDark: (value: boolean) => { systemDark = value; themeListeners.forEach(callback => callback()) },
   }
@@ -126,6 +128,10 @@ test('search stays in-page with a usable surface when the glass runtime is missi
     assert.equal(p.manage('toggle', p.url).state, 'open')
     const dialog = p.elements.find(element => element.tag === 'dialog')!
     assert.equal(p.manage('reveal', p.url).state, 'open')
+    p.changeSettings({ quickSearchMaterial: 'liquid', theme: 'light' })
+    assert.equal(dialog.attributes['data-basic-surface'], 'true')
+    assert.equal(dialog.attributes['data-material'], 'liquid')
+    assert.equal(dialog.properties['--qs-glass-blur'], '5px')
     p.changeSettings({ quickSearchMaterial: 'classic', theme: 'dark' })
     assert.equal(dialog.open, true)
     assert.equal(dialog.attributes['data-basic-surface'], 'true')
@@ -137,6 +143,24 @@ test('search stays in-page with a usable surface when the glass runtime is missi
     assert.equal(p.root.children[0].isConnected, false)
     assert.equal(p.documentEvents.size + p.windowEvents.size, 0)
   }
+})
+
+test('a late renderer upgrades the open search to Liquid Glass with the latest settings', () => {
+  const p = page(true, 'missing')
+  p.manage('toggle', p.url)
+  p.manage('reveal', p.url)
+  const dialog = p.elements.find(element => element.tag === 'dialog')!
+  const liquid = quickSearchAppearance({ quickSearchMaterial: 'liquid', theme: 'dark' })
+  p.changeSettings(liquid)
+  assert.equal(dialog.attributes['data-basic-surface'], 'true')
+  p.loadRenderer()
+  p.loadRenderer()
+  assert.equal(dialog.attributes['data-basic-surface'], undefined)
+  assert.equal(p.glassControllers.length, 1)
+  assert.deepEqual({ ...p.glassControllers[0].appearance }, liquid)
+  assert.equal(p.focusMessages.length, 1)
+  p.manage('close', p.url)
+  assert.equal(p.glassControllers[0].destroyed, true)
 })
 
 test('the serialized overlay reports the browser exception when creating or showing it fails', () => {
@@ -195,6 +219,7 @@ test('the serialized glass layer matches normalized settings, follows theme chan
   const p = page()
   const appearance = quickSearchAppearance({ quickSearchMaterial: 'frosted', quickSearchTransparency: 62, quickSearchBlur: 32 })
   p.manage('toggle', p.url, undefined, appearance)
+  p.manage('reveal', p.url)
   const dialog = p.elements.find(element => element.tag === 'dialog')!
   assert.equal(dialog.attributes['data-material'], 'frosted')
   assert.equal(dialog.attributes['data-theme'], 'light')
@@ -203,11 +228,16 @@ test('the serialized glass layer matches normalized settings, follows theme chan
   assert.equal(dialog.attributes['data-theme'], 'dark')
   assert.deepEqual(dialog.properties, quickSearchGlassVariables({ ...appearance, theme: 'dark' }))
   p.changeSettings({ quickSearchMaterial: 'liquid', quickSearchTransparency: 30, quickSearchBlur: 20, theme: 'light' })
-  assert.equal(dialog.attributes['data-material'], 'frosted')
+  assert.equal(dialog.attributes['data-material'], 'liquid')
   assert.equal(dialog.attributes['data-theme'], 'light')
-  assert.deepEqual(dialog.properties, quickSearchGlassVariables(quickSearchAppearance({ quickSearchMaterial: 'liquid', quickSearchTransparency: 30, quickSearchBlur: 20 })))
+  const liquid = { quickSearchMaterial: 'liquid', quickSearchTransparency: 30, quickSearchBlur: 20, theme: 'light' } as const
+  assert.deepEqual({ ...p.glassControllers[0].appearance }, liquid)
+  assert.equal(dialog.properties['--qs-glass-blur'], quickSearchGlassVariables(liquid)['--qs-glass-blur'])
+  p.changeSettings({ quickSearchMaterial: 'liquid', theme: 'light' })
+  assert.equal(dialog.properties['--qs-glass-blur'], '5px')
+  assert.equal(quickSearchGlassVariables(p.glassControllers[0].appearance)['--qs-glass-blur'], '5px')
   p.changeSettings({ quickSearchMaterial: 'classic' }, 'local')
-  assert.equal(dialog.attributes['data-material'], 'frosted')
+  assert.equal(dialog.attributes['data-material'], 'liquid')
   p.changeSettings({ quickSearchMaterial: 'classic', theme: 'dark' })
   assert.equal(dialog.attributes['data-material'], 'classic')
   assert.equal(dialog.properties['--qs-glass-opacity'], '1.00')

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Button, Input, Switch } from 'antd';
 import { useI18n } from '@/common/i18n';
-import { hasPageIndexManifest, PAGE_INDEX_ALL_ORIGINS, PAGE_INDEX_CONFIG_KEY, PAGE_INDEX_CONTROL, pageIndexOrigin, pageIndexPattern, type PageIndexIssue, type PageIndexSettings } from '@/common/pageIndex';
+import { hasPageIndexManifest, PAGE_INDEX_ALL_ORIGINS, PAGE_INDEX_CONFIG_KEY, PAGE_INDEX_CONTROL, pageIndexOrigin, pageIndexPattern, requestPageOrigins, type PageIndexIssue, type PageIndexSettings } from '@/common/pageIndex';
 import { requestSemantic } from '@/common/semanticSearch';
 
 const labels = {
@@ -73,13 +73,6 @@ const labels = {
   },
 };
 
-function requestOrigins(origins: string[]): Promise<boolean> {
-  return new Promise((resolve, reject) => {
-    chrome.permissions.request({ origins }, granted =>
-      chrome.runtime.lastError ? reject(new Error('permissions')) : resolve(granted));
-  });
-}
-
 export default function PageIndexSettingsSection({ semanticEnabled, indexed, highlighted }: { semanticEnabled: boolean; indexed: number; highlighted?: boolean }) {
   const { language } = useI18n();
   const t = labels[language];
@@ -121,8 +114,15 @@ export default function PageIndexSettingsSection({ semanticEnabled, indexed, hig
     setError(undefined);
     setBusy(true);
     try {
-      // Call directly from the click or Enter handler so Chrome can show its native prompt.
-      if (action === 'add' && origin && !await requestOrigins([pageIndexPattern(origin)])) { setError('denied'); return; }
+      if (action === 'add' && origin) {
+        const preparation = requestSemantic(PAGE_INDEX_CONTROL, { action: 'request-add', origin });
+        const permission = requestPageOrigins([pageIndexPattern(origin)]).catch(() => false);
+        const [, granted] = await Promise.all([preparation, permission]);
+        if (!granted) {
+          await requestSemantic(PAGE_INDEX_CONTROL, { action: 'decline-add', origin });
+          setError('denied'); return;
+        }
+      }
       const result = await requestSemantic(PAGE_INDEX_CONTROL, { action, origin });
       if (result.pageIndex) setConfig(result.pageIndex);
       if (!result.ok) setError(result.pageIndexIssue || 'failed');
@@ -140,7 +140,7 @@ export default function PageIndexSettingsSection({ semanticEnabled, indexed, hig
       const requestId = crypto.randomUUID();
       // Save the explicit choice in the background before opening the browser prompt, which may dismiss this popup.
       const preparation = requestSemantic(PAGE_INDEX_CONTROL, { action: 'request-all', origin: requestId });
-      const permission = requestOrigins(PAGE_INDEX_ALL_ORIGINS).catch(() => undefined);
+      const permission = requestPageOrigins(PAGE_INDEX_ALL_ORIGINS).catch(() => undefined);
       const [prepared, granted] = await Promise.all([preparation, permission]);
       const result = await requestSemantic(PAGE_INDEX_CONTROL, { action: granted ? 'finish-all' : 'decline-all', origin: requestId });
       if (result.pageIndex || prepared.pageIndex) setConfig(result.pageIndex || prepared.pageIndex);
@@ -193,16 +193,18 @@ export default function PageIndexSettingsSection({ semanticEnabled, indexed, hig
         <Button onClick={() => { setAsking(false); if (!config?.enabled) void control('enable'); }}>{t.onlySites}</Button>
       </div>
     </div>}
-    {config?.enabled && !config.allSites && !asking && <Button size="small" disabled={busy} onClick={() => setAsking(true)}>{allSitesLabel}</Button>}
-    {!config?.allSites && <div className="page-index-address">
+    {config?.enabled && !config.allSites && !asking && <div className="semantic-search-setting-actions">
+      <Button size="small" disabled={busy} onClick={() => setAsking(true)}>{allSitesLabel}</Button>
+    </div>}
+    <div className="page-index-address">
       <Input aria-label={t.address} aria-describedby="page-index-scope" placeholder={t.placeholder} disabled={!config || busy}
         value={address} onChange={event => setAddress(event.target.value)} onPressEnter={event => {
           event.preventDefault();
           if (!event.nativeEvent.isComposing) add();
         }} />
       <Button disabled={!config || busy || !address.trim()} onClick={add}>{t.add}</Button>
-    </div>}
-    {!config?.allSites && <p id="page-index-scope">{t.scope}</p>}
+    </div>
+    <p id="page-index-scope">{t.scope}</p>
     {error && <p role="alert" className="page-index-error">{t[error]}</p>}
     {(error === 'index' || error === 'capture') &&
       <Button size="small" disabled={busy} onClick={() => void control('retry')}>{t.retry}</Button>}
@@ -210,11 +212,11 @@ export default function PageIndexSettingsSection({ semanticEnabled, indexed, hig
       <strong>{t.sites}</strong>
       {config?.enabled && semanticEnabled && <span>{t.indexed} {indexed.toLocaleString(language)}</span>}
     </div>
-    {config?.allSites ? <ul className="page-index-sites" aria-label={t.sites}>
-      <li><span>{t.allSites}</span><Button type="link" size="small" disabled={busy}
-        onClick={() => void control('remove-all')}>{t.removeAll}</Button></li>
-    </ul> : config && (config.origins.length > 0 ? <ul className="page-index-sites" aria-label={t.sites}>
-      {config.origins.map(origin => <li key={origin}>
+    {config && (config.allSites || config.origins.length > 0 ? <ul className="page-index-sites" aria-label={t.sites}>
+      {config.allSites ? <li>
+        <span>{t.allSites}</span>
+        <Button type="link" size="small" disabled={busy} onClick={() => void control('remove-all')}>{t.removeAll}</Button>
+      </li> : config.origins.map(origin => <li key={origin}>
         <span title={origin}>{origin}</span>
         <Button type="link" size="small" disabled={busy} aria-label={`${t.remove} ${origin}`}
           onClick={() => void control('remove', origin)}>{t.remove}</Button>

@@ -37,6 +37,12 @@
 .quick-search-preview-orb { position: absolute; width: 150px; height: 150px; border-radius: 50%; filter: blur(3px); }
 .quick-search-preview-orb.is-blue { top: -53px; left: 12%; background: linear-gradient(45deg, #72b8ed, #6f88d1); }
 .quick-search-preview-orb.is-pink { bottom: -70px; right: 6%; width: 180px; height: 180px; background: linear-gradient(45deg, #df81a8, #eec788); }
+.quick-search-material-preview[data-material='liquid']::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(132deg, transparent 0 30px, rgba(255,255,255,.26) 30px 32px, transparent 32px 38px);
+}
 .quick-search-preview-glass { position: relative; width: 79%; max-width: 350px; padding: 14px; border: 0; border-radius: var(--qs-corner-radius, 38px); overflow: visible; color: #24314b; background: transparent; }
 .quick-search-preview-input { display: flex; align-items: center; gap: 9px; padding: 0 2px 12px; font-size: 13px; }
 .quick-search-preview-input > span:nth-child(2) { flex: 1; }
@@ -515,3 +521,26 @@
 }
 .page-index-sites li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .page-index-sites li > .ant-btn { flex: none; }
+
+.page-title-settings-header,
+.page-title-add,
+.page-title-domains li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.page-title-settings-header,
+.page-title-domains li { justify-content: space-between; }
+.page-title-settings-header h2 { margin: 0; }
+.page-title-settings p { margin: 8px 0 16px; color: #647187; font-size: 12px; }
+.page-title-domains { margin: 6px 0 14px; padding: 0; list-style: none; }
+.page-title-domains li { min-height: 36px; border-bottom: 0.5px solid #e4e9f0; }
+.page-title-add .ant-btn,
+.page-title-domains .ant-btn { flex: none; }
+.page-title-add > span,
+.page-title-domains li > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-title-add > span { color: #647187; font-size: 12px; }
+.is-dark .page-title-settings p,
+.is-dark .page-title-add > span { color: #aebdd2; }
+.is-dark .page-title-domains li { border-color: #263345; }

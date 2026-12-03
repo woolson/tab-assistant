@@ -5,6 +5,7 @@ import { FrameResizeObserver } from '../frameResizeObserver';
 const tabs = [
   { key: 'appearance', labelKey: 'settingsGeneralTab' },
   { key: 'search', labelKey: 'quickSearchTitle' },
+  { key: 'titles', labelKey: 'pageTitleTab' },
   { key: 'groupNaming', labelKey: 'settingsGroupingTab' },
   { key: 'autoClose', labelKey: 'settingsAutoCloseTab' },
   { key: 'decisionLog', labelKey: 'decisionLogSection' },

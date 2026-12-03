@@ -102,7 +102,7 @@ test('a slow settings read cannot block opening and the ready frame supplies the
   const f = fixture(t)
   setupQuickSearch()
   f.chrome.storage.sync.get = () => new Promise(() => {})
-  const prepared = { quickSearchMaterial: 'classic', quickSearchTransparency: 30, quickSearchBlur: 16, theme: 'light' }
+  const prepared = { quickSearchMaterial: 'liquid', quickSearchTransparency: 30, quickSearchBlur: 16, theme: 'light' }
   const injections: any[] = []
   f.chrome.scripting.executeScript = async options => {
     if (options.files) return []

@@ -8,7 +8,7 @@ export type QuickSearchOverlayResult = { state: 'open' } | { state: 'closed' } |
 export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', frameUrl: string, preferredSize?: QuickSearchSize | null, initialAppearance?: QuickSearchAppearance): QuickSearchOverlayResult {
   const scope = globalThis as typeof globalThis & {
     __taCreateSearchGlass?: (container: HTMLElement, appearance: QuickSearchAppearance) => SearchGlassController
-    __taQuickSearchOverlay?: { host: HTMLElement; url: string; close: (immediate?: boolean) => void; reveal?: () => void; isClosing?: () => boolean; dispose?: () => void; applyAppearance?: (appearance: QuickSearchAppearance) => void }
+    __taQuickSearchOverlay?: { host: HTMLElement; url: string; close: (immediate?: boolean) => void; reveal?: () => void; isClosing?: () => boolean; dispose?: () => void; applyAppearance?: (appearance: QuickSearchAppearance) => void; upgradeSurface?: () => void }
   }
   const failed = (detail: QuickSearchFallbackDetail, error: unknown): QuickSearchOverlayResult => ({
     state: 'unavailable', detail, error: error instanceof Error ? error.message : typeof error === 'string' ? error : undefined,
@@ -65,16 +65,20 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
       border-radius: var(--qs-corner-radius, 38px); overflow: visible; background: transparent;
       box-shadow: 0 0 0 100vmax transparent, 0 24px 90px transparent; transition: box-shadow 100ms ease-out; color-scheme: normal; }
     dialog:not([open]) { visibility: hidden; pointer-events: none; }
-    dialog[data-theme='dark'] { --qs-glass-rgb: 20,26,39; }
+    dialog[data-material='liquid'] { --qs-scrim: rgba(8,12,22,.27); }
+    dialog[data-theme='dark'] { --qs-glass-rgb: 20,26,39; --qs-scrim: rgba(8,12,22,.53); }
+    dialog[data-theme='dark'][data-material='liquid'] { --qs-scrim: rgba(8,12,22,.32); }
     dialog[data-basic-surface='true']::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
       background: rgba(var(--qs-glass-rgb), var(--qs-glass-opacity)); transition: opacity 100ms ease-out; }
-    dialog[data-material='frosted'][data-basic-surface='true']::before { backdrop-filter: blur(var(--qs-glass-blur)) saturate(1.5); }
-    dialog[data-ready='true'] { box-shadow: 0 0 0 100vmax rgba(8,12,22,.48), 0 24px 90px rgba(0,0,0,.22); }
+    dialog[data-basic-surface='true']:not([data-material='classic'])::before { backdrop-filter: blur(var(--qs-glass-blur)) saturate(1.5); }
+    dialog[data-ready='true'] { box-shadow: 0 0 0 100vmax var(--qs-scrim, rgba(8,12,22,.48)), 0 24px 90px rgba(0,0,0,.22); }
     dialog::backdrop { background: transparent; opacity: 0; transition: opacity 100ms ease-out; }
     dialog[data-ready='true']::backdrop { opacity: 1; }
     dialog[data-closing='true'] { pointer-events: none; }
     dialog[data-closing='true']::backdrop { opacity: 0; transition: opacity 160ms ease-in; }
-    iframe { position: relative; z-index: 3; display: block; width: 100%; height: 100%; border: 0; border-radius: inherit; background: transparent; opacity: 0; transition: opacity 100ms ease-out, transform 160ms ease-out; }
+    /* Match the embedded search document's canvas scheme on every host page. */
+    iframe { color-scheme: light dark; position: relative; z-index: 3; display: block; width: 100%; height: 100%; border: 0; border-radius: inherit;
+      background: transparent; opacity: 0; transition: opacity 100ms ease-out, transform 160ms ease-out; }
     dialog[data-ready='true'] iframe { opacity: 1; }
     dialog .ta-glass-layer { transition: opacity 100ms ease-out; }
     dialog:not([data-ready='true']) .ta-glass-layer, dialog:not([data-ready='true'])::before { opacity: 0; }
@@ -121,7 +125,7 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
   let closing = false, disposed = false
   let exitTimer: ReturnType<typeof setTimeout> | undefined
   let glass: SearchGlassController | undefined
-  let preparedAppearance = initialAppearance
+  let preparedAppearance: QuickSearchAppearance | undefined
   let appearance: Partial<QuickSearchAppearance> = initialAppearance || {}
   const themeMedia = window.matchMedia?.('(prefers-color-scheme: dark)')
   const destroyGlass = () => {
@@ -133,17 +137,26 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
     dialog.querySelector('.ta-glass-scene')?.remove()
     dialog.setAttribute('data-basic-surface', 'true')
   }
+  const upgradeSurface = () => {
+    if (!dialog.open || !preparedAppearance || glass || disposed || closing) return
+    try { glass = scope.__taCreateSearchGlass?.(dialog, preparedAppearance) } catch { /* Use the basic surface below. */ }
+    if (glass) dialog.removeAttribute('data-basic-surface')
+    else useBasicSurface()
+  }
   const applyAppearance = (value?: Partial<QuickSearchAppearance>) => {
     if (disposed || closing) return
     appearance = value && typeof value === 'object' ? value : {}
     const bounded = (value: unknown, fallback: number, min: number, max: number) => typeof value === 'number' && Number.isFinite(value) ? Math.round(Math.min(max, Math.max(min, value))) : fallback
-    const material = appearance.quickSearchMaterial === 'classic' ? 'classic' : 'frosted'
+    const selectedMaterial = appearance.quickSearchMaterial
+    const material = selectedMaterial === 'classic' || selectedMaterial === 'liquid' ? selectedMaterial : 'frosted'
     const transparency = bounded(appearance.quickSearchTransparency, 45, 20, 80)
-    const blur = bounded(appearance.quickSearchBlur, 24, 8, 40)
+    const blur = bounded(appearance.quickSearchBlur, material === 'liquid' ? 8 : 24, 8, 40)
     const dark = appearance.theme === 'dark' || appearance.theme !== 'light' && !!themeMedia?.matches
-    // Match quickSearchGlassVariables; this serialized function cannot import runtime helpers.
+    // The basic surface keeps the frosted tint and matches the renderer's blur.
     const opacity = material === 'classic' ? 1 : dark ? .76 : .72
-    const visualBlur = material === 'frosted' ? dark ? 28 : 24 : blur
+    let visualBlur = dark ? 28 : 24
+    if (material === 'classic') visualBlur = blur
+    else if (material === 'liquid') visualBlur = 4 + Math.round(blur / 6)
     preparedAppearance = { quickSearchMaterial: material, quickSearchTransparency: transparency, quickSearchBlur: blur, theme: dark ? 'dark' : 'light' }
     dialog.setAttribute('data-material', material)
     dialog.setAttribute('data-theme', dark ? 'dark' : 'light')
@@ -259,11 +272,10 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
   dialog.addEventListener('transitionend', transitionEnded)
   const reveal = () => {
     if (!dialog.open) {
-      try { glass = scope.__taCreateSearchGlass?.(dialog, preparedAppearance as QuickSearchAppearance) } catch { /* Use the CSS surface below. */ }
-      if (!glass) useBasicSurface()
       focused = document.activeElement as HTMLElement | null
       // Let the page retain focus and stay interactive until the search iframe is ready.
       dialog.showModal()
+      upgradeSurface()
     }
     dialog.setAttribute('data-ready', 'true')
     // Focus the input after the parent frame has become visible and received focus.
@@ -272,7 +284,7 @@ export function manageQuickSearchOverlay(action: 'toggle' | 'close' | 'reveal', 
   try {
     document.documentElement.append(host)
     applyAppearance(appearance)
-    scope.__taQuickSearchOverlay = { host, url: frameUrl, close, reveal, isClosing: () => closing, dispose, applyAppearance }
+    scope.__taQuickSearchOverlay = { host, url: frameUrl, close, reveal, isClosing: () => closing, dispose, applyAppearance, upgradeSurface }
     document.addEventListener('visibilitychange', hidden)
     window.addEventListener('pagehide', leaving)
     window.addEventListener('resize', viewportChanged)

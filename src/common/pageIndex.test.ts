@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hasPageIndexManifest, PAGE_INDEX_ALL_ORIGINS, pageIndexDocument, pageIndexIdentifiers, pageIndexKey, pageIndexLabel, pageIndexOrigin, pageIndexPattern } from './pageIndex.ts'
+import { hasPageIndexManifest, PAGE_INDEX_ALL_ORIGINS, pageIndexDocument, pageIndexIdentifiers, pageIndexKey, pageIndexLabel, pageIndexOrigin, pageIndexPattern, readPageIndexConfig } from './pageIndex.ts'
 
 test('a loaded manifest without idle access cannot use the updated page indexing flow', () => {
   const oldManifest = { permissions: ['storage', 'scripting'], optional_host_permissions: PAGE_INDEX_ALL_ORIGINS }
@@ -14,6 +14,12 @@ test('authorization normalizes a deep link to its exact HTTP(S) site', () => {
   for (const value of ['https://*.example.com', 'https://name:password@example.com', 'file:///private/a', 'chrome://extensions', '//example.com']) {
     assert.equal(pageIndexOrigin(value), undefined, value)
   }
+})
+
+test('legacy global title settings are ignored while loading page index grants', () => {
+  const stored = { enabled: true, revision: 4, grants: [{ origin: '*', id: 'all-sites' }] }
+  assert.deepEqual(readPageIndexConfig(stored), stored)
+  assert.deepEqual(readPageIndexConfig({ ...stored, allSiteTitles: true, titleOrigins: ['https://qi.ele.me'] }), stored)
 })
 
 test('page identities keep routes, IDs and environments distinct while ignoring tracking parameters', async () => {

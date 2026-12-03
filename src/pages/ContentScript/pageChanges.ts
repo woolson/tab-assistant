@@ -7,7 +7,7 @@ export function watchPageContentChanges(notify: (url: string, signature: string)
 }
 
 export function watchStablePage<T>(read: (url: string) => { signature: string; value: T },
-  notify: (url: string, signature: string, value: T) => void, includeInitial = false): () => void {
+  notify: (url: string, signature: string, value: T) => void, includeInitial = false, observeFrames = false): () => void {
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
   let lastSent = 0
@@ -32,15 +32,25 @@ export function watchStablePage<T>(read: (url: string) => { signature: string; v
   }
   const observer = new MutationObserver(records => {
     if (records.some(record => {
+      if (includeInitial && (record.attributeName === 'aria-current' || record.attributeName === 'aria-selected')) return true
       const element = record.target instanceof Element ? record.target : record.target.parentElement
       return !element?.closest('nav, aside, footer, form, input, textarea, [contenteditable]:not([contenteditable="false"]):not([aria-readonly="true"]), [role="navigation"], .comments, #comments')
     })) schedule()
   })
-  observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['content', 'hidden', 'aria-hidden', 'aria-selected', 'aria-current', 'class', 'style'] })
+  observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true,
+    attributeFilter: ['content', 'hidden', 'inert', 'aria-hidden', 'aria-busy', 'aria-selected', 'aria-current', 'class', 'style',
+      ...(observeFrames ? ['src', 'width', 'height'] : [])] })
+  const frameLoaded = (event: Event) => { if ((event.target as Element | null)?.tagName === 'IFRAME') schedule() }
+  if (observeFrames) {
+    document.addEventListener('load', frameLoaded, true)
+    document.addEventListener('scroll', schedule, { capture: true, passive: true })
+    window.addEventListener('resize', schedule)
+  }
   window.addEventListener('popstate', schedule)
   window.addEventListener('hashchange', schedule)
   const navigation = (window as Window & { navigation?: EventTarget }).navigation
   if (includeInitial) {
+    navigation?.addEventListener('currententrychange', schedule)
     navigation?.addEventListener('navigatesuccess', schedule)
     window.addEventListener('pageshow', schedule)
     schedule()
@@ -51,7 +61,13 @@ export function watchStablePage<T>(read: (url: string) => { signature: string; v
     observer.disconnect()
     window.removeEventListener('popstate', schedule)
     window.removeEventListener('hashchange', schedule)
+    if (observeFrames) {
+      document.removeEventListener('load', frameLoaded, true)
+      document.removeEventListener('scroll', schedule, true)
+      window.removeEventListener('resize', schedule)
+    }
     if (includeInitial) {
+      navigation?.removeEventListener('currententrychange', schedule)
       navigation?.removeEventListener('navigatesuccess', schedule)
       window.removeEventListener('pageshow', schedule)
     }

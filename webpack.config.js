@@ -160,6 +160,10 @@ var options = {
           to: 'third-party-licenses/shuding-liquid-glass.txt',
         },
         {
+          from: 'src/common/glass/vendor/glisse-LICENSE',
+          to: 'third-party-licenses/glisse.txt',
+        },
+        {
           from: 'src/manifest.json',
           to: path.join(__dirname, 'build'),
           force: true,
