@@ -184,7 +184,7 @@
     .update-copy { min-width: 0; padding: 18px 20px 21px; }
     .update-copy > p, .feature > p { margin-top: 7px; color: var(--muted); }
     .update-copy .settings-path { margin-top: 11px; color: var(--blue-ink); font-size: .82rem; font-weight: 630; }
-    .update-card.compact { display: grid; grid-template-columns: minmax(100px, .76fr) 1fr; align-items: stretch; }
+    .update-card.compact { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(100px, .76fr) 1fr; align-items: stretch; }
     .update-card.compact .update-art { padding: 10px; }
     .update-card.compact .update-copy { align-self: center; padding-block: 15px; }
     .update-card.compact p { font-size: .88rem; line-height: 1.62; }
@@ -296,7 +296,7 @@
     <div class="header-inner wrap">
       <a class="brand" href="#main"><span class="brand-mark" aria-hidden="true"></span>TabAssistant</a>
       <nav class="site-nav" aria-label="网站导航" data-i18n-label="site_navigation">
-        <a href="#updates" data-i18n="nav_updates">1.8.0 更新</a>
+        <a href="#updates" data-i18n="nav_updates">1.9.0 更新</a>
         <a href="#features" data-i18n="nav_features">功能</a>
         <a href="#privacy" data-i18n="nav_privacy">隐私</a>
         <a href="#faq" data-i18n="faq_title">常见问题</a>
@@ -397,56 +397,67 @@
 
     <section class="updates wrap" id="updates" aria-labelledby="updates-title">
       <div class="section-heading">
-        <div><p class="section-kicker" data-i18n="update_version">1.8.0 更新</p><h2 id="updates-title" data-i18n="updates_title">用一句话，找回那一页</h2></div>
+        <div><p class="section-kicker" data-i18n="update_version">1.9.0 更新</p><h2 id="updates-title" data-i18n="updates_title">更容易认出你要找的页面</h2></div>
         <p data-i18n="updates_intro">升级后首次打开扩展即可浏览更新亮点，之后也能在「关于 → 本次更新亮点」重看。</p>
       </div>
       <div class="update-grid">
         <article class="update-card">
           <div class="update-art">
-            <svg class="update-illustration" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-labelledby="art-semantic-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
-              <title id="art-semantic-title" data-i18n="semantic_alt">自然语言搜索匹配语义相关的项目计划</title>
-              <defs>
-                <linearGradient id="art-semantic-surface" x2=".85" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e9eefb"/></linearGradient>
-                <linearGradient id="art-semantic-accent" x2="1" y2="1"><stop stop-color="#e7efff"/><stop offset="1" stop-color="#dce2fb"/></linearGradient>
-                <filter id="art-semantic-shadow" x="-20%" y="-20%" width="140%" height="155%"><feDropShadow dy="12" stdDeviation="10" flood-color="#50658d" flood-opacity=".14"/></filter>
-              </defs>
-
-              <ellipse cx="952" cy="386" rx="205" ry="54" fill="#dcd8f5" opacity=".65"/>
-              <circle cx="969" cy="126" r="98" fill="#cee9e3" opacity=".7"/>
-              <g filter="url(#art-semantic-shadow)">
-                <path d="M852 137H1086C1111.48 137 1114 139.52 1114 165V333C1114 358.48 1111.48 361 1086 361H852C826.52 361 824 358.48 824 333V165C824 139.52 826.52 137 852 137Z" fill="url(#art-semantic-surface)" stroke="#ccd8ed" stroke-width="2"/>
-                <path d="M860 153H1078C1095.29 153 1097 154.71 1097 172V311C1097 328.29 1095.29 330 1078 330H860C842.71 330 841 328.29 841 311V172C841 154.71 842.71 153 860 153Z" fill="#e7effb" stroke="#d5dff0" stroke-width="2"/>
-                <path d="M946 184H990C1010.93 184 1013 186.07 1013 207V251C1013 271.93 1010.93 274 990 274H946C925.07 274 923 271.93 923 251V207C923 186.07 925.07 184 946 184Z" fill="#dbe9f0"/>
-                <g transform="translate(945 206) scale(1.9166666666666667)" color="#5a82d3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></g>
-                <path d="M934 174v12m24-12v12m24-12v12m24-12v12M912 199h12m-12 24h12m-12 24h12M1013 199h12m-12 24h12m-12 24h12M937 273v12m24-12v12m24-12v12" fill="none" stroke="#6b91da" stroke-width="5" stroke-linecap="round"/>
-                <path d="M813 350H1126C1135.1 350 1136 350.9 1136 360V364C1136 373.1 1135.1 374 1126 374H813C803.9 374 803 373.1 803 364V360C803 350.9 803.9 350 813 350Z" fill="#f8faff" stroke="#d4ddf0" stroke-width="2"/>
+            <svg class="update-illustration" viewBox="0 0 600 250" width="1200" height="500" role="img" aria-labelledby="art-titles-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
+              <title id="art-titles-title" data-i18n="dynamic_alt">两个同名工作台标签分别显示项目看板和成员管理</title>
+              <rect x="35" y="59" width="220" height="132" rx="16" fill="#f8faff" stroke="#d2dff3"/>
+              <rect x="345" y="40" width="220" height="170" rx="16" fill="#fff" fill-opacity=".9" stroke="#cad9f0"/>
+              <path d="M64 125h165m142 0h165" stroke="#d2dff3"/>
+              <g fill="#dde9fc">
+                <rect x="60" y="81" width="23" height="23" rx="6"/>
+                <rect x="60" y="146" width="23" height="23" rx="6"/>
+                <rect x="367" y="81" width="23" height="23" rx="6"/>
+                <rect x="367" y="146" width="23" height="23" rx="6"/>
+                <circle cx="300" cy="125" r="24"/>
               </g>
-              <g filter="url(#art-semantic-shadow)"><path d="M110 52H850C886.4 52 890 55.6 890 92V402C890 438.4 886.4 442 850 442H110C73.6 442 70 438.4 70 402V92C70 55.6 73.6 52 110 52Z" fill="url(#art-semantic-surface)" stroke="#ccd8ed" stroke-width="2"/></g>
-              <path d="M125 82H835C857.75 82 860 84.25 860 107V135C860 157.75 857.75 160 835 160H125C102.25 160 100 157.75 100 135V107C100 84.25 102.25 82 125 82Z" fill="#fbfcff" stroke="#c9d7f0" stroke-width="2.5"/>
-              <g transform="translate(126 100) scale(1.7916666666666667)" color="#5a82d3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></g>
-              <text x="202" y="132" font-size="37" data-i18n="art_search_query" >找项目计划</text>
-              <path d="M122 188H838C858.02 188 860 189.98 860 210V251C860 271.02 858.02 273 838 273H122C101.98 273 100 271.02 100 251V210C100 189.98 101.98 188 122 188Z" fill="url(#art-semantic-accent)"/>
-              <path d="M135 205H157C170.65 205 172 206.35 172 220V242C172 255.65 170.65 257 157 257H135C121.35 257 120 255.65 120 242V220C120 206.35 121.35 205 135 205Z" fill="#d3e1fc"/>
-              <g transform="translate(128 213) scale(1.5)" color="#5a82d3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5.25A2.5 2.5 0 0 1 10 2.75h8.25a2.5 2.5 0 0 1 2.5 2.5V13a2.5 2.5 0 0 1-1 2"/><rect x="3.25" y="7.25" width="14.5" height="13.5" rx="2.5"/><path d="M3.25 11.75h14.5M6.75 16.25h5"/></g>
-              <text x="202" y="226" font-size="34" data-i18n="art_search_result" >团队路线图</text>
-              <path d="M208 242H406C411.46 242 412 242.54 412 248V248C412 253.46 411.46 254 406 254H208C202.54 254 202 253.46 202 248V248C202 242.54 202.54 242 208 242Z" fill="#b6c4da"/>
-              <path d="M818 214v15h-24m8-8-8 8 8 8" fill="none" stroke="#6085ce" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M135 289H157C170.65 289 172 290.35 172 304V326C172 339.65 170.65 341 157 341H135C121.35 341 120 339.65 120 326V304C120 290.35 121.35 289 135 289Z" fill="#d9eee8"/>
-              <path d="m146 298 5 11 13 1-10 9 3 13-11-7-11 7 3-13-10-9 13-1Z" fill="#58b6a2"/>
-              <path d="M209.5 296H464.5C471.325 296 472 296.675 472 303.5V303.5C472 310.325 471.325 311 464.5 311H209.5C202.675 311 202 310.325 202 303.5V303.5C202 296.675 202.675 296 209.5 296Z" fill="#94a7c4"/><path d="M208 322H386C391.46 322 392 322.54 392 328V328C392 333.46 391.46 334 386 334H208C202.54 334 202 333.46 202 328V328C202 322.54 202.54 322 208 322Z" fill="#b6c4da"/>
-              <path d="M135 365H157C170.65 365 172 366.35 172 380V402C172 415.65 170.65 417 157 417H135C121.35 417 120 415.65 120 402V380C120 366.35 121.35 365 135 365Z" fill="#e5def6"/>
-              <g transform="translate(129 374) scale(1.4166666666666667)" color="#9479c9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></g>
-              <path d="M209.5 371H499.5C506.325 371 507 371.675 507 378.5V378.5C507 385.325 506.325 386 499.5 386H209.5C202.675 386 202 385.325 202 378.5V378.5C202 371.675 202.675 371 209.5 371Z" fill="#94a7c4"/><path d="M208 397H386C391.46 397 392 397.54 392 403V403C392 408.46 391.46 409 386 409H208C202.54 409 202 408.46 202 403V403C202 397.54 202.54 397 208 397Z" fill="#b6c4da"/>
-
+              <path d="M289 125h21m-8-8 8 8-8 8" stroke="#446cba" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <text class="art-muted" x="96" y="99" font-size="17" data-i18n="art_workspace">工作台</text>
+              <text class="art-muted" x="96" y="164" font-size="17" data-i18n="art_workspace">工作台</text>
+              <text class="art-meta" x="367" y="65" font-size="12" data-i18n="dynamic_title">动态标题</text>
+              <text x="403" y="99" font-size="17" data-i18n="art_project">项目看板</text>
+              <text x="403" y="164" font-size="17" data-i18n="art_members">成员管理</text>
             </svg>
           </div>
           <div class="update-copy">
-            <h3 data-i18n="semantic_title">本机语义搜索</h3>
-            <p data-i18n="semantic_content">用日常语言从标签页、收藏夹和最近一万条历史记录中找回页面。模型首次下载约 136 MB，匹配在本机完成。</p>
-            <p class="settings-path" data-i18n="semantic_path">设置 → 快捷搜索 → 语义搜索（本机）</p>
+            <h3 data-i18n="dynamic_title">动态标题</h3>
+            <p data-i18n="dynamic_content">按域名开启，从网页内容和符合条件的已授权 iframe 提取标签页标题。标题默认在本机缓存 24 小时，时长可调整。</p>
+            <p class="settings-path" data-i18n="dynamic_path">设置 → 动态标题</p>
           </div>
         </article>
         <article class="update-card">
+          <div class="update-art">
+            <svg class="update-illustration" viewBox="0 0 600 250" width="1200" height="500" role="img" aria-labelledby="art-liquid-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
+              <title id="art-liquid-title" data-i18n="liquid_alt">半透明的快捷搜索窗显示筛选分类和选中结果</title>
+              <path d="M0 227C93 152 95 10 219 32s105 159 240 149c64-5 97-55 141-79v148H0Z" fill="#bad5f8" opacity=".65"/>
+              <path d="M0 105c106-50 158-36 230 12 83 55 152 52 204-26C472 31 527 15 600 44v146H0Z" fill="#dbd5f5" opacity=".65"/>
+              <rect x="118" y="29" width="364" height="192" rx="27" fill="#fafafc" fill-opacity=".66" stroke="#c3d1e5"/>
+              <path d="M145 35H455" stroke="#fff" stroke-opacity=".84" stroke-linecap="round"/>
+              <circle cx="148" cy="61" r="6" fill="none" stroke="#4469b2" stroke-width="2"/>
+              <path d="m153 66 5 5" stroke="#4469b2" stroke-width="2" stroke-linecap="round"/>
+              <text x="169" y="66" font-size="17" data-i18n="sidebar_search">快捷搜索</text>
+              <path d="M119 85h362" stroke="#cad6e8"/>
+              <rect x="138" y="97" width="139" height="26" rx="13" fill="#adbdcf" fill-opacity=".55"/>
+              <rect x="140" y="99" width="47" height="22" rx="11" fill="#fff" fill-opacity=".92"/>
+              <path d="M151 110h24m25 0h22m15 0h26" stroke="#61718b" stroke-width="3" stroke-linecap="round"/>
+              <rect x="138" y="137" width="324" height="63" rx="14" fill="#fff" fill-opacity=".65" stroke="#ccd5e3"/>
+              <rect x="151" y="151" width="33" height="33" rx="9" fill="#e0e9f7"/>
+              <path d="M160 160h15v13h-15zm0 4h15" fill="none" stroke="#4469b2" stroke-width="1.5" stroke-linejoin="round"/>
+              <text x="198" y="163" font-size="15" font-weight="700" text-decoration="underline" data-i18n="art_project">项目看板</text>
+              <path d="M199 179h134" stroke="#8295b4" stroke-width="3" stroke-opacity=".7" stroke-linecap="round"/>
+            </svg>
+          </div>
+          <div class="update-copy">
+            <h3 data-i18n="liquid_title">快捷搜索液态玻璃</h3>
+            <p data-i18n="liquid_content">柔化并折射网页背景。亮色与暗色都能使用，切换分类或键盘选择结果时有清晰的选中反馈。</p>
+            <p class="settings-path" data-i18n="liquid_path">设置 → 快捷搜索 → 搜索窗口外观</p>
+          </div>
+        </article>
+        <article class="update-card compact">
           <div class="update-art">
             <svg class="update-illustration" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-labelledby="art-index-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
               <title id="art-index-title" data-i18n="page_index_alt">两个同名工作台的标题右侧分别显示项目和财务摘要</title>
@@ -479,90 +490,9 @@
             </svg>
           </div>
           <div class="update-copy">
-            <h3 data-i18n="page_index_title">网页内容索引与摘要</h3>
-            <p data-i18n="page_index_content">授权后，访问网页时在本机建立索引。快搜把应用名、模块等关键信息放在标题右侧，让同名标签也容易区分。</p>
+            <h3 data-i18n="page_index_title">动态页面索引与摘要</h3>
+            <p data-i18n="page_index_content">开启语义搜索和网页内容索引并授权后，动态内容稳定时会更新本机摘要。快捷搜索在同名结果旁展示应用、模块等信息。</p>
             <p class="settings-path" data-i18n="page_index_path">设置 → 快捷搜索 → 索引页面内容</p>
-          </div>
-        </article>
-        <article class="update-card compact">
-          <div class="update-art">
-            <svg class="update-illustration" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-labelledby="art-grouping-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
-              <title id="art-grouping-title" data-i18n="grouping_alt">组合多条条件，把匹配的标签放入同一组</title>
-              <defs>
-                <linearGradient id="art-grouping-surface" x2=".85" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e9eefb"/></linearGradient>
-                <linearGradient id="art-grouping-accent" x2="1" y2="1"><stop stop-color="#e7efff"/><stop offset="1" stop-color="#dce2fb"/></linearGradient>
-                <filter id="art-grouping-shadow" x="-20%" y="-20%" width="140%" height="155%"><feDropShadow dy="12" stdDeviation="10" flood-color="#50658d" flood-opacity=".14"/></filter>
-              </defs>
-
-              <g filter="url(#art-grouping-shadow)"><path d="M84 52H628C664.4 52 668 55.6 668 92V404C668 440.4 664.4 444 628 444H84C47.6 444 44 440.4 44 404V92C44 55.6 47.6 52 84 52Z" fill="url(#art-grouping-surface)" stroke="#ccd8ed" stroke-width="2"/></g>
-              <path d="M244 84H466C487.84 84 490 86.16 490 108V132C490 153.84 487.84 156 466 156H244C222.16 156 220 153.84 220 132V108C220 86.16 222.16 84 244 84Z" fill="#f6f9ff" stroke="#d8e2f3" stroke-width="2"/>
-              <path d="M249 94H341C357.38 94 359 95.62 359 112V128C359 144.38 357.38 146 341 146H249C232.62 146 231 144.38 231 128V112C231 95.62 232.62 94 249 94Z" fill="url(#art-grouping-accent)"/>
-              <text x="295" y="132" font-size="34" data-i18n="art_match_all" text-anchor="middle" class="art-meta">全部</text>
-              <text x="421" y="132" font-size="34" data-i18n="art_match_any" text-anchor="middle" class="art-muted">任一</text>
-              <path d="M99 184H614C636.75 184 639 186.25 639 209V259C639 281.75 636.75 284 614 284H99C76.25 284 74 281.75 74 259V209C74 186.25 76.25 184 99 184Z" fill="#f6f9ff" stroke="#dbe4f4" stroke-width="2"/>
-              <path d="M112 205H136C151.47 205 153 206.53 153 222V246C153 261.47 151.47 263 136 263H112C96.53 263 95 261.47 95 246V222C95 206.53 96.53 205 112 205Z" fill="#dce6fb"/>
-              <text x="124" y="249" text-anchor="middle" font-size="48" fill="#5a82d3">T</text>
-              <text x="181" y="227" font-size="32" data-i18n="art_condition_title" >标题</text><path d="M187 246H319C324.46 246 325 246.54 325 252V252C325 257.46 324.46 258 319 258H187C181.54 258 181 257.46 181 252V252C181 246.54 181.54 246 187 246Z" fill="#b6c4da"/>
-              <path d="M395 211H443C456.65 211 458 212.35 458 226V242C458 255.65 456.65 257 443 257H395C381.35 257 380 255.65 380 242V226C380 212.35 381.35 211 395 211Z" fill="#fff" stroke="#d8e1f1" stroke-width="2"/>
-              <path d="m407 229 12 12 12-12" fill="none" stroke="#91a6c9" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M492 211H601C614.65 211 616 212.35 616 226V242C616 255.65 614.65 257 601 257H492C478.35 257 477 255.65 477 242V226C477 212.35 478.35 211 492 211Z" fill="#fff" stroke="#d8e1f1" stroke-width="2"/><path d="M497 229H595C600.46 229 601 229.54 601 235V235C601 240.46 600.46 241 595 241H497C491.54 241 491 240.46 491 235V235C491 229.54 491.54 229 497 229Z" fill="#a2b4ce"/>
-              <path d="M99 310H614C636.75 310 639 312.25 639 335V385C639 407.75 636.75 410 614 410H99C76.25 410 74 407.75 74 385V335C74 312.25 76.25 310 99 310Z" fill="#f6f9ff" stroke="#dbe4f4" stroke-width="2"/>
-              <path d="M112 331H136C151.47 331 153 332.53 153 348V372C153 387.47 151.47 389 136 389H112C96.53 389 95 387.47 95 372V348C95 332.53 96.53 331 112 331Z" fill="#d9eee8"/><g transform="translate(104 340) scale(1.6666666666666667)" color="#59aa96" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><ellipse cx="12" cy="12" rx="4" ry="8.5"/><path d="M3.5 12h17"/></g>
-              <text x="181" y="353" font-size="32" data-i18n="art_condition_domain" >域名</text><path d="M187 372H319C324.46 372 325 372.54 325 378V378C325 383.46 324.46 384 319 384H187C181.54 384 181 383.46 181 378V378C181 372.54 181.54 372 187 372Z" fill="#b6c4da"/>
-              <path d="M395 337H443C456.65 337 458 338.35 458 352V368C458 381.65 456.65 383 443 383H395C381.35 383 380 381.65 380 368V352C380 338.35 381.35 337 395 337Z" fill="#fff" stroke="#d8e1f1" stroke-width="2"/>
-              <path d="m407 355 12 12 12-12" fill="none" stroke="#91a6c9" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
-              <path d="M492 337H601C614.65 337 616 338.35 616 352V368C616 381.65 614.65 383 601 383H492C478.35 383 477 381.65 477 368V352C477 338.35 478.35 337 492 337Z" fill="#fff" stroke="#d8e1f1" stroke-width="2"/><path d="M497 355H595C600.46 355 601 355.54 601 361V361C601 366.46 600.46 367 595 367H497C491.54 367 491 366.46 491 361V361C491 355.54 491.54 355 497 355Z" fill="#a2b4ce"/>
-              <path d="M691 252h50m-16-16 16 16-16 16" fill="none" stroke="#6b93df" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
-              <g filter="url(#art-grouping-shadow)"><path d="M807 89H1115C1148.67 89 1152 92.33 1152 126V375C1152 408.67 1148.67 412 1115 412H807C773.33 412 770 408.67 770 375V126C770 92.33 773.33 89 807 89Z" fill="url(#art-grouping-accent)"/></g>
-              <g fill="#afbfdf"><circle cx="804" cy="123" r="8"/><circle cx="830" cy="123" r="8"/><circle cx="856" cy="123" r="8"/></g>
-              <path d="M818 164H882C902.93 164 905 166.07 905 187V235C905 255.93 902.93 258 882 258H818C797.07 258 795 255.93 795 235V187C795 166.07 797.07 164 818 164Z" fill="#f7faff"/><path d="M939 171H995C1013.2 171 1015 172.8 1015 191V237C1015 255.2 1013.2 257 995 257H939C920.8 257 919 255.2 919 237V191C919 172.8 920.8 171 939 171Z" fill="#e9eefc"/><path d="M1048 171H1104C1122.2 171 1124 172.8 1124 191V237C1124 255.2 1122.2 257 1104 257H1048C1029.8 257 1028 255.2 1028 237V191C1028 172.8 1029.8 171 1048 171Z" fill="#e9eefc"/>
-              <circle cx="821" cy="192" r="10" fill="#4f80e5"/><circle cx="943" cy="197" r="9" fill="#b7c3db"/><circle cx="1052" cy="197" r="9" fill="#b7c3db"/>
-              <path d="M813 227H1109C1132.66 227 1135 229.34 1135 253V361C1135 384.66 1132.66 387 1109 387H813C789.34 387 787 384.66 787 361V253C787 229.34 789.34 227 813 227Z" fill="#f8faff"/>
-              <path d="M823 249H1098C1112.56 249 1114 250.44 1114 265V282C1114 296.56 1112.56 298 1098 298H823C808.44 298 807 296.56 807 282V265C807 250.44 808.44 249 823 249Z" fill="#e6edfc"/><path d="M833 268H848C853.46 268 854 268.54 854 274V274C854 279.46 853.46 280 848 280H833C827.54 280 827 279.46 827 274V274C827 268.54 827.54 268 833 268Z" fill="#b6c4da"/><path d="M878 268H1034C1039.46 268 1040 268.54 1040 274V274C1040 279.46 1039.46 280 1034 280H878C872.54 280 872 279.46 872 274V274C872 268.54 872.54 268 878 268Z" fill="#b6c4da"/>
-              <path d="M823 316H1098C1112.56 316 1114 317.44 1114 332V349C1114 363.56 1112.56 365 1098 365H823C808.44 365 807 363.56 807 349V332C807 317.44 808.44 316 823 316Z" fill="#e6edfc"/><path d="M833 335H848C853.46 335 854 335.54 854 341V341C854 346.46 853.46 347 848 347H833C827.54 347 827 346.46 827 341V341C827 335.54 827.54 335 833 335Z" fill="#b6c4da"/><path d="M878 335H1034C1039.46 335 1040 335.54 1040 341V341C1040 346.46 1039.46 347 1034 347H878C872.54 347 872 346.46 872 341V341C872 335.54 872.54 335 878 335Z" fill="#b6c4da"/>
-
-            </svg>
-          </div>
-          <div class="update-copy">
-            <h3 data-i18n="grouping_title">多条件自动分组</h3>
-            <p data-i18n="grouping_content">组合标题、域名、网址、路径、参数或片段，按「任一满足」或「全部满足」匹配。规则可单独启停，修改后会重新匹配已打开的标签页。</p>
-          </div>
-        </article>
-        <article class="update-card compact">
-          <div class="update-art">
-            <svg class="update-illustration" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-labelledby="art-settings-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
-              <title id="art-settings-title" data-i18n="settings_alt">设置页按四个独立标签归类</title>
-              <defs>
-                <linearGradient id="art-settings-surface" x2=".85" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e9eefb"/></linearGradient>
-                <linearGradient id="art-settings-accent" x2="1" y2="1"><stop stop-color="#e7efff"/><stop offset="1" stop-color="#dce2fb"/></linearGradient>
-                <filter id="art-settings-shadow" x="-20%" y="-20%" width="140%" height="155%"><feDropShadow dy="12" stdDeviation="10" flood-color="#50658d" flood-opacity=".14"/></filter>
-              </defs>
-
-              <g filter="url(#art-settings-shadow)"><path d="M94 56H1106C1142.4 56 1146 59.6 1146 96V404C1146 440.4 1142.4 444 1106 444H94C57.6 444 54 440.4 54 404V96C54 59.6 57.6 56 94 56Z" fill="url(#art-settings-surface)" stroke="#ccd8ed" stroke-width="2"/></g>
-              <path d="M190 57v386" stroke="#dce4f1" stroke-width="2"/>
-              <path d="M105 90H140C143.64 90 144 90.36 144 94V95C144 98.64 143.64 99 140 99H105C101.36 99 101 98.64 101 95V94C101 90.36 101.36 90 105 90Z" fill="#36bfaf"/><path d="M101 104H144C147.64 104 148 104.36 148 108V109C148 112.64 147.64 113 144 113H101C97.36 113 97 112.64 97 109V108C97 104.36 97.36 104 101 104Z" fill="#36bfaf"/>
-              <path d="M104 118H142C151.1 118 152 118.9 152 128V145C152 154.1 151.1 155 142 155H104C94.9 155 94 154.1 94 145V128C94 118.9 94.9 118 104 118Z" fill="#397bea"/><path d="M108 133h7c2 8 13 8 15 0h8m-24 13h19" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>
-              <g transform="translate(107 184) scale(1.3333333333333333)" color="#7d8da8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7.5 5.25A2.5 2.5 0 0 1 10 2.75h8.25a2.5 2.5 0 0 1 2.5 2.5V13a2.5 2.5 0 0 1-1 2"/><rect x="3.25" y="7.25" width="14.5" height="13.5" rx="2.5"/><path d="M3.25 11.75h14.5M6.75 16.25h5"/></g><g transform="translate(107 239) scale(1.3333333333333333)" color="#7d8da8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10.25v2.25M6.5 15v-1.25A1.25 1.25 0 0 1 7.75 12.5h8.5a1.25 1.25 0 0 1 1.25 1.25V15"/><rect x="9" y="3" width="6" height="6" rx="1.5" transform="rotate(45 12 6)"/><rect x="3.25" y="15" width="6.5" height="5.75" rx="1.75"/><rect x="14.25" y="15" width="6.5" height="5.75" rx="1.75"/></g>
-              <path d="M101 283H144C161.29 283 163 284.71 163 302V324C163 341.29 161.29 343 144 343H101C83.71000000000001 343 82 341.29 82 324V302C82 284.71 83.71000000000001 283 101 283Z" fill="#fbfdff" stroke="#d9e3f3" stroke-width="2"/>
-              <path d="M72 297H72C74.73 297 75 297.27 75 300V325C75 327.73 74.73 328 72 328H72C69.27 328 69 327.73 69 325V300C69 297.27 69.27 297 72 297Z" fill="#5080e2"/><g transform="translate(105 295) scale(1.5)" color="#5a82d3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6h3.25m4.5 0h9.25M3.5 12h10.25m4.5 0h2.25M3.5 18h2.25m4.5 0H20.5"/><circle cx="9" cy="6" r="2.25"/><circle cx="16" cy="12" r="2.25"/><circle cx="8" cy="18" r="2.25"/></g><g transform="translate(107 363) scale(1.3333333333333333)" color="#7d8da8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.25" y="3.25" width="17.5" height="17.5" rx="6"/><path d="M12 11v5.25"/><circle cx="12" cy="7.75" r=".8" fill="currentColor" stroke="none"/></g>
-              <path d="M242 94H1094C1115.84 94 1118 96.16 1118 118V150C1118 171.84 1115.84 174 1094 174H242C220.16 174 218 171.84 218 150V118C218 96.16 220.16 94 242 94Z" fill="#f9fbff" stroke="#d6e1f2" stroke-width="2"/>
-              <path d="M471 103H656C674.2 103 676 104.8 676 123V145C676 163.2 674.2 165 656 165H471C452.8 165 451 163.2 451 145V123C451 104.8 452.8 103 471 103Z" fill="url(#art-settings-accent)"/>
-              <g transform="translate(244 118) scale(1.25)" color="#7d8da8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 6h3.25m4.5 0h9.25M3.5 12h10.25m4.5 0h2.25M3.5 18h2.25m4.5 0H20.5"/><circle cx="9" cy="6" r="2.25"/><circle cx="16" cy="12" r="2.25"/><circle cx="8" cy="18" r="2.25"/></g><text x="287" y="144" font-size="27" data-i18n="art_tab_general" class="art-muted">常规</text>
-              <g transform="translate(471 118) scale(1.25)" color="#5a82d3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></g><text x="514" y="144" font-size="27" data-i18n="art_tab_search" class="art-meta">快捷搜索</text>
-              <g transform="translate(700 118) scale(1.25)" color="#7d8da8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 13 10 8 8-10-1-8-8 1Z"/><circle cx="16" cy="7" r="1"/></g><text x="743" y="144" font-size="27" data-i18n="art_tab_groups" class="art-muted">分组命名</text>
-              <g transform="translate(920 118) scale(1.25)" color="#7d8da8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3 2"/></g><text x="963" y="144" font-size="27" data-i18n="art_tab_close" class="art-muted">自动关闭</text>
-              <g filter="url(#art-settings-shadow)"><path d="M246 210H600C625.48 210 628 212.52 628 238V384C628 409.48 625.48 412 600 412H246C220.52 412 218 409.48 218 384V238C218 212.52 220.52 210 246 210Z" fill="#fbfdff"/><path d="M698 210H1090C1115.48 210 1118 212.52 1118 238V384C1118 409.48 1115.48 412 1090 412H698C672.52 412 670 409.48 670 384V238C670 212.52 672.52 210 698 210Z" fill="#f5f9ff"/></g>
-              <path d="M256 243H273C283.01 243 284 243.99 284 254V271C284 281.01 283.01 282 273 282H256C245.99 282 245 281.01 245 271V254C245 243.99 245.99 243 256 243Z" fill="#bed0f4"/><text x="308" y="273" font-size="29" data-i18n="art_setting_appearance" >外观</text><path d="M551 245H581C597.38 245 599 246.62 599 263V263C599 279.38 597.38 281 581 281H551C534.62 281 533 279.38 533 263V263C533 246.62 534.62 245 551 245Z" fill="#5784e5"/><circle cx="581" cy="263" r="13" fill="#fff"/>
-              <path d="M243 310h361M697 310h398" stroke="#dfe6f2" stroke-width="2"/>
-              <path d="M256 338H273C283.01 338 284 338.99 284 349V366C284 376.01 283.01 377 273 377H256C245.99 377 245 376.01 245 366V349C245 338.99 245.99 338 256 338Z" fill="#ded0f5"/><text x="308" y="368" font-size="29" data-i18n="art_setting_language" >语言</text><path d="M551 340H581C597.38 340 599 341.62 599 358V358C599 374.38 597.38 376 581 376H551C534.62 376 533 374.38 533 358V358C533 341.62 534.62 340 551 340Z" fill="#cbd5e5"/><circle cx="551" cy="358" r="13" fill="#fff"/>
-              <path d="M708 243H725C735.01 243 736 243.99 736 254V271C736 281.01 735.01 282 725 282H708C697.99 282 697 281.01 697 271V254C697 243.99 697.99 243 708 243Z" fill="#c0e4db"/><text x="760" y="273" font-size="29" data-i18n="art_tab_search" >快捷搜索</text><path d="M1043 245H1073C1089.38 245 1091 246.62 1091 263V263C1091 279.38 1089.38 281 1073 281H1043C1026.62 281 1025 279.38 1025 263V263C1025 246.62 1026.62 245 1043 245Z" fill="#cbd5e5"/><circle cx="1043" cy="263" r="13" fill="#fff"/>
-              <path d="M708 338H725C735.01 338 736 338.99 736 349V366C736 376.01 735.01 377 725 377H708C697.99 377 697 376.01 697 366V349C697 338.99 697.99 338 708 338Z" fill="#d8ccf2"/><text x="760" y="368" font-size="29" data-i18n="art_tab_close" >自动关闭</text><path d="M1043 340H1073C1089.38 340 1091 341.62 1091 358V358C1091 374.38 1089.38 376 1073 376H1043C1026.62 376 1025 374.38 1025 358V358C1025 341.62 1026.62 340 1043 340Z" fill="#5784e5"/><circle cx="1073" cy="358" r="13" fill="#fff"/>
-
-            </svg>
-          </div>
-          <div class="update-copy">
-            <h3 data-i18n="settings_title">分类设置</h3>
-            <p data-i18n="settings_content">常规、快捷搜索、分组命名和自动关闭各有独立标签。弹窗和侧边栏使用同一套导航。</p>
           </div>
         </article>
       </div>
@@ -578,7 +508,7 @@
         <article class="feature"><span class="feature-icon" data-icon="search" aria-hidden="true"></span><h3 data-i18n="core_search_title">跨窗口快捷搜索</h3><p data-i18n="core_search_content">一起查找打开的标签页、收藏夹和历史记录，用键盘选择结果。也可调用浏览器默认搜索引擎。</p></article>
         <article class="feature"><span class="feature-icon" data-icon="batch" aria-hidden="true"></span><h3 data-i18n="core_manage_title">批量管理</h3><p data-i18n="core_manage_content">在弹窗或侧边栏展开和折叠分组，关闭选中的标签页，找回刚关闭的页面。各窗口保留自己的分组。</p></article>
         <article class="feature"><span class="feature-icon" data-icon="idle" aria-hidden="true"></span><h3 data-i18n="core_idle_title">闲置关闭与锁定</h3><p data-i18n="core_idle_content">按需开启自动关闭并设置闲置时长。重要标签页或整个分组可加锁保留。</p></article>
-        <article class="feature"><span class="feature-icon" data-icon="appearance" aria-hidden="true"></span><h3 data-i18n="core_style_title">外观与语言</h3><p data-i18n="core_style_content">支持亮色、暗色和跟随系统。快捷搜索有经典和毛玻璃外观，界面支持简体中文和 English。</p></article>
+        <article class="feature"><span class="feature-icon" data-icon="appearance" aria-hidden="true"></span><h3 data-i18n="core_style_title">外观与语言</h3><p data-i18n="core_style_content">支持亮色、暗色和跟随系统。快捷搜索有经典、毛玻璃和液态玻璃外观，界面支持简体中文和 English。</p></article>
         <article class="feature"><span class="feature-icon" data-icon="transfer" aria-hidden="true"></span><h3 data-i18n="core_transfer_title">配置迁移</h3><p data-i18n="core_transfer_content">通过 JSON 文件导出分组规则和支持迁移的设置，再导入到另一台设备。</p></article>
       </div>
     </section>
@@ -587,7 +517,7 @@
       <div class="privacy-intro">
         <h2 id="privacy-title" data-i18n="privacy_title">浏览数据留在本机</h2>
         <p data-i18n="privacy_intro">搜索、规则匹配和向量索引都在设备上完成。网页内容索引由你单独开启和授权。</p>
-        <a class="text-link" href="https://github.com/woolson/tab-assistant/blob/gh-pages/PRIVACY.md" data-i18n="privacy_link">阅读隐私政策</a>
+        <a class="text-link" href="https://github.com/woolson/tab-assistant/blob/main/docs/PRIVACY.md" data-i18n="privacy_link">阅读隐私政策</a>
       </div>
       <dl>
         <div><dt data-i18n="privacy_scope_title">由你决定授权范围</dt><dd data-i18n="privacy_scope_content">可授权所有普通 HTTP(S) 网页，也可以通过链接或域名单独添加站点。</dd></div>
@@ -625,7 +555,7 @@
       <nav class="footer-links" aria-label="项目链接" data-i18n-label="project_links">
         <a href="https://github.com/woolson/tab-assistant">GitHub</a>
         <a href="https://github.com/woolson/tab-assistant/issues" data-i18n="feedback">问题反馈</a>
-        <a href="https://github.com/woolson/tab-assistant/blob/gh-pages/PRIVACY.md" data-i18n="footer_privacy">隐私政策</a>
+        <a href="https://github.com/woolson/tab-assistant/blob/main/docs/PRIVACY.md" data-i18n="footer_privacy">隐私政策</a>
         <a href="https://github.com/woolson/tab-assistant/blob/HEAD/LICENSE" data-i18n="license">MIT 许可证</a>
       </nav>
     </div>
@@ -635,7 +565,7 @@
     const english = {
       page_title: 'TabAssistant · Bring your browser tabs back into order',
       meta_description: 'TabAssistant is an open-source tab manager for Chrome and Edge. Find pages with on-device semantic search, group tabs by rules, and manage your browser windows.',
-      skip: 'Skip to main content', site_navigation: 'Site navigation', nav_updates: 'What’s new',
+      skip: 'Skip to main content', site_navigation: 'Site navigation', nav_updates: '1.9.0 updates',
       nav_features: 'Features', nav_privacy: 'Privacy', faq_title: 'FAQ', install_short: 'Install extension',
       hero_kicker: 'A tab manager for Chrome and Edge', hero_line_one: 'Bring your tabs', hero_line_two: 'back into order.',
       hero_description: 'Group tabs with your own rules. Find open pages, bookmarks, and history with one shortcut.',
@@ -650,28 +580,24 @@
       css_url: 'https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout',
       css_title: 'CSS Grid Layout · MDN', chrome_title: 'Chrome extension documentation',
       demo_empty: 'No matches. Try “Console” or “CSS”.', demo_help: 'Example data · ↑ ↓ select · Enter opens', sample_action: 'Try “find team members”',
-      update_version: 'Version 1.8.0', updates_title: 'Find it in your own words', updates_intro: 'The update guide opens when you first open the extension after upgrading. Find it again under About → What’s new.',
-      semantic_alt: 'A natural-language search matches a related project plan', semantic_title: 'On-device semantic search',
-      art_search_query: 'Find project plans', art_search_result: 'Team roadmap',
+      update_version: 'Version 1.9.0', updates_title: 'Know which page you’re looking for', updates_intro: 'The update guide opens when you first open the extension after upgrading. Find it again under About → What’s new.',
+      dynamic_title: 'Dynamic tab titles', dynamic_alt: 'Two tabs named Workspace gain the titles Project board and Team members',
+      dynamic_content: 'Enable it for a domain to derive tab titles from page content, including eligible authorized iframes. Titles are cached on this device for 24 hours by default, and the duration is adjustable.',
+      dynamic_path: 'Settings → Dynamic titles',
+      liquid_title: 'Liquid Glass for Quick Search', liquid_alt: 'The translucent Quick Search panel shows filters and a selected result',
+      liquid_content: 'Soften and refract the page behind the panel in light and dark themes. Selected filters and results stand out as you move through them.',
+      liquid_path: 'Settings → Quick Search → Search appearance',
+      art_workspace: 'Workspace', art_project: 'Project board', art_members: 'Team members', sidebar_search: 'Quick Search',
       art_index_projects: 'Projects · Members', art_index_finance: 'Finance · Access',
-      art_match_all: 'AND', art_match_any: 'OR', art_condition_title: 'Title', art_condition_domain: 'Domain',
-      art_tab_general: 'General', art_tab_search: 'Quick Search', art_tab_groups: 'Group names', art_tab_close: 'Auto-close',
-      art_setting_appearance: 'Appearance', art_setting_language: 'Language',
-      semantic_content: 'Find tabs, bookmarks, and your latest 10,000 history entries with everyday language. The model downloads about 136 MB the first time and runs on this device.',
-      semantic_path: 'Settings → Quick Search → Semantic search',
-      page_index_alt: 'Matching Console titles appear next to separate project and finance summaries', page_index_title: 'Page indexing and summaries',
-      page_index_content: 'Index pages on this device after granting access. Quick Search shows details such as the app and section beside the title so pages with the same title are easy to tell apart.',
+      page_index_alt: 'Matching Console titles appear next to separate project and finance summaries', page_index_title: 'Index dynamic pages',
+      page_index_content: 'Enable on-device semantic search and page indexing, then grant access. Summaries update locally after the content settles. Quick Search shows details such as the app and section beside matching titles.',
       page_index_path: 'Settings → Quick Search → Index page content',
-      grouping_alt: 'Two conditions match tabs and put them in the same group', grouping_title: 'Group by multiple conditions',
-      grouping_content: 'Combine title, domain, URL, path, query, or fragment. Match any or all conditions, toggle rules individually, and rematch open tabs after edits.',
-      settings_alt: 'Four tabs organize the settings page', settings_title: 'Categorized settings',
-      settings_content: 'General, Quick Search, group naming, and auto-close each have their own tab. The popup and side panel share the same navigation.',
       features_title: 'Find and organize your tabs', features_intro: 'Keep familiar controls handy, whether you have one page or several windows open.',
       core_rules_title: 'Rule-based grouping', core_rules_content: 'Match domains, regular expressions, or combined conditions. Set names and colors, and drag to reorder rules.',
       core_search_title: 'Quick Search across windows', core_search_content: 'Search open tabs, bookmarks, and history together. Pick results with the keyboard or use your default web search engine.',
       core_manage_title: 'Batch tab management', core_manage_content: 'Expand and collapse groups, close selected tabs, and reopen recently closed pages from the popup or side panel. Each window keeps its own groups.',
       core_idle_title: 'Idle cleanup and locks', core_idle_content: 'Turn on auto-close and set an idle time. Lock important tabs or entire groups to keep them open.',
-      core_style_title: 'Appearance and language', core_style_content: 'Choose light, dark, or system appearance and classic or frosted Quick Search. The interface supports English and Simplified Chinese.',
+      core_style_title: 'Appearance and language', core_style_content: 'Choose light, dark, or system appearance and Classic, Frosted, or Liquid Glass Quick Search. The interface supports English and Simplified Chinese.',
       core_transfer_title: 'Settings migration', core_transfer_content: 'Export grouping rules and supported settings as JSON, then import them on another device.',
       privacy_title: 'Browsing data stays on this device', privacy_intro: 'Search, rule matching, and vector indexing run locally. Page content indexing has its own switch and site permissions.', privacy_link: 'Read the privacy policy',
       privacy_scope_title: 'Choose which sites to authorize', privacy_scope_content: 'Authorize all ordinary HTTP(S) pages or add sites individually by link or domain.',

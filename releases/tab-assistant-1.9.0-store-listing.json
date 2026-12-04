@@ -1,0 +1,22 @@
+{
+  "version": "1.9.0",
+  "website": "https://blog.woolson.site/tab-assistant/",
+  "privacyPolicyUrl": "https://github.com/woolson/tab-assistant/blob/main/docs/PRIVACY.md",
+  "singlePurpose": "帮助用户在本机查找和整理浏览器标签页，包括跨窗口搜索、按规则分组、动态标题和可选闲置关闭。",
+  "permissionJustifications": {
+    "activeTab": "仅在用户通过快捷键或扩展按钮主动打开快捷搜索时，临时访问活动标签页，展示扩展自带的搜索面板。网页内容索引的网站访问权由用户另外显式授予，并可随时撤销。",
+    "bookmarks": "在本机检索收藏夹标题、网址和文件夹路径并展示搜索结果。用户主动开启语义搜索后，这些元数据还用于建立和维护本机向量索引。不修改或删除书签，不向开发者或第三方服务器上传书签内容。",
+    "history": "在本机检索历史记录的标题、网址和访问时间，帮助用户找回页面。用户主动开启语义搜索后，最近一万条历史元数据还用于建立和维护本机索引，并关联已授权站点的本地摘要。不上传历史内容。",
+    "offscreen": "本机语义搜索通过扩展自带的离屏文档运行推理 Worker，避免阻塞快捷搜索界面。JavaScript 与 WebAssembly 运行时代码随安装包提供，推理和向量检索在本机执行。",
+    "idle": "用户主动开启本机语义搜索和网页内容索引并授予网站访问权后，判断浏览器是否空闲，仅在空闲时分批补采已打开标签页，降低对当前浏览任务的影响；恢复活动后暂停后续补采。",
+    "scripting": "在用户主动打开快捷搜索时展示扩展自带的搜索面板。用户单独启用并授权网页内容索引或动态标题后，在对应网页执行随扩展打包的脚本，读取可见信息以更新本机索引或标签页标题。跳过表单输入和无痕窗口。",
+    "storage": "保存分组规则、外观、闲置清理、锁定状态、更新提醒和本机搜索设置。网页摘要和向量保存在本机 IndexedDB。动态标题的站点设置及标题缓存保存在本机扩展存储。",
+    "tabs": "读取标签页标题、网址、窗口和分组信息，进行本机规则分组、跨窗口搜索以及用户可选开启的语义索引。按用户操作激活、移动或关闭标签页。用户开启闲置清理后仅关闭符合时长和保护条件的页面；已授权网页的内容索引在本机执行。",
+    "optional_host_permissions": "用户可为网页内容索引授权所有普通 HTTP(S) 网页或指定站点。动态标题需要另行开启并按域名选用。读取授权页面可见信息仅用于本机搜索或更新标签页标题。",
+    "remoteCode": "不使用远程执行代码。JavaScript、Worker 和 WebAssembly 运行时代码均随扩展打包。用户首次开启本机语义搜索时，仅从 Hugging Face 下载固定版本的公开模型和分词器数据，约 136 MB；这些数据不包含可执行代码，下载请求不包含用户浏览内容。",
+    "webNavigation": "确认当前标签页及选中嵌入页的文档关系，用于在用户启用动态标题并授权访问时，从对应的 iframe 读取可见标题信息。"
+  },
+  "reviewerNotes": "无需登录。可直接试用标签页管理、规则分组和快捷搜索。液态玻璃位于「设置 → 快捷搜索 → 搜索窗口外观」。动态标题位于独立的「设置 → 动态标题」页，开启后可添加当前域名并按提示授予网站访问权。语义搜索默认关闭，首次开启需下载约 136 MB 的公开模型数据。网页内容索引需要另行启用并授权网站。浏览数据与标题缓存保存在本机，本版本未开放 AI 分组。",
+  "zh-CN": "TabAssistant 帮你查找和整理浏览器标签页，减少页面堆积。\n\n1. 快捷搜索与液态玻璃\n跨窗口查找标签页、收藏夹和历史记录，用键盘选择结果，也可调用浏览器默认搜索引擎。在经典、毛玻璃和液态玻璃外观间切换，支持亮色与暗色。\n\n2. 动态标签页标题\n按域名启用，从当前页面内容生成容易辨认的标签页标题。在适用的页面上，可以使用已获浏览器授权的 iframe 内容。标题默认在本机缓存 24 小时，时长可调整。\n\n3. 本机语义搜索与网页索引\n可选用日常语言查找标签页、收藏夹和最近一万条历史记录。首次开启需从 Hugging Face 下载约 136 MB 的公开模型文件。另行开启网页内容索引并授权后，可在搜索结果旁看到页面摘要。本机索引会在动态页面内容稳定时更新。\n\n4. 规则分组与闲置管理\n使用域名、正则或多条组合条件自动分组。规则可单独启停和调整优先级。闲置关闭默认停用，启用后可锁定重要标签页或分组以保护它们。\n\n5. 日常管理\n在弹窗或浏览器侧边栏管理标签页与分组，导入或导出配置。升级后可从「关于 → 本次更新亮点」重看图文介绍。\n\n数据与隐私\n搜索、索引和动态标题在本机处理。语义搜索、网页内容索引和动态标题均由用户主动开启。模型、向量索引和动态标题缓存不进入浏览器同步或配置导出。主动发起网络搜索时，查询词交给浏览器的默认搜索引擎。本版本未开放 AI 分组。\n\n官网 https://blog.woolson.site/tab-assistant/\n隐私政策 https://github.com/woolson/tab-assistant/blob/main/docs/PRIVACY.md\n\n免费使用，无广告。",
+  "en": "TabAssistant helps you find and organize browser tabs.\n\n1. Quick Search and Liquid Glass\nFind tabs across windows, bookmarks, and history with the keyboard. You can also explicitly search the web with your default engine. Choose from Classic, Frosted, and Liquid Glass in light or dark mode.\n\n2. Dynamic tab titles\nEnable dynamic titles per domain to turn page details into more useful tab titles. On supported pages this can include an iframe the browser lets TabAssistant access. The local cache defaults to 24 hours and is configurable.\n\n3. On-device semantic search and page indexing\nFind tabs, bookmarks, and your latest 10,000 history entries with everyday language. First enabling semantic search downloads about 136 MB of public model data from Hugging Face. Enable page indexing separately and grant site access to get summaries next to results, including when dynamic page content settles.\n\n4. Grouping rules and idle cleanup\nGroup by domain, regular expression, or a combination of conditions. Toggle rules or drag them to change their priority. Enable idle cleanup when you need it and lock important tabs or groups to keep them open.\n\n5. Everyday management\nManage tabs and groups from the popup or side panel, and import or export settings. Revisit the illustrated update guide under About → What’s new.\n\nData and privacy\nSearch, page indexing, and dynamic titles run on your device. Semantic search, page indexing, and dynamic titles are opt-in. Models, vector indexes, and title caches are excluded from sync and settings exports. Explicit web searches send the query to your chosen default search engine. AI grouping is unavailable in this release.\n\nWebsite https://blog.woolson.site/tab-assistant/\nPrivacy policy https://github.com/woolson/tab-assistant/blob/main/docs/PRIVACY.md\n\nFree to use with no ads."
+}

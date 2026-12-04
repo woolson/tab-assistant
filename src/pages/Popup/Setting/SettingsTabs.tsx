@@ -12,7 +12,7 @@ const tabs = [
 ] as const;
 
 export type SettingsTab = typeof tabs[number]['key'];
-export type SettingsGuideSection = 'appearance' | 'search' | 'pageIndex';
+export type SettingsGuideSection = 'appearance' | 'search' | 'pageIndex' | 'titles';
 
 export const settingsGuideTab = (section: SettingsGuideSection): SettingsTab => section === 'pageIndex' ? 'search' : section;
 export const settingsTabIndex = (tab: SettingsTab) => tabs.findIndex(item => item.key === tab);

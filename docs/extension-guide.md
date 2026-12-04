@@ -52,6 +52,12 @@ Drag an edge or corner to resize the search overlay. Opposite edges move symmetr
 
 Use **← / →** to cycle between All, Tabs, Bookmarks and History, keeping the query and selecting the first result in the new type. IME composition and modified arrow keys keep their normal editing behavior. With an empty query, tabs appear in descending order of the browser's last-accessed time across windows, followed by bookmarks and then recent history; typed queries use relevance ranking. Results show site icons through the browser's [favicon endpoint](https://developer.chrome.com/docs/extensions/how-to/ui/favicons), with a generic type icon while loading or on failure. This requires the `favicon` permission; no public favicon service is used.
 
+### Dynamic Tab Titles
+
+Enable **Settings → Dynamic titles**, visit a site, then select **Add current domain** and grant website access if prompted. TabAssistant uses visible page details to give tabs more descriptive titles, including on sites that update their content after loading. Where an authorized embedded page provides the main content, its title can identify the tab as well.
+
+Titles are reused from a local cache for 24 hours by default. Change **Title cache duration** in the same settings tab, or set it to 0 to disable caching. Use the domain list to remove sites or the main switch to pause title updates.
+
 ## AI API setup
 
 Open **Rules** and use the same segmented control as the language setting to choose **Custom mode** or **AI mode**. Custom mode shows your saved rules on a blue background; AI mode shows API settings on a purple background, with matching dark-theme colors. The selected mode is saved immediately without a success notification, and switching preserves your rules and API settings. In AI mode, select DeepSeek, OpenAI, Qwen, Claude or Gemini, enter your API key and save the AI configuration. Provider endpoints and default models are filled automatically. Choose a model from the main settings dropdown; a small note below explains its purpose and whether it is recommended for auto-grouping. Choose **Custom model** to enter another model ID. Updated defaults do not overwrite saved models. **Test connection** sends a small test prompt without browsing data; testing does not save the draft. Expand **Endpoint and timeout settings** to override endpoint defaults or select **Custom** to enter an OpenAI Chat Completions, Anthropic Messages or Gemini endpoint, model and timeout. HTTPS and loopback HTTP endpoints are supported. Non-streaming request timeouts remain configurable from 5 to 25 seconds (25 by default). HTTP redirects are rejected so credentials are not forwarded to another endpoint.
@@ -121,7 +127,7 @@ TabAssistant uses these browser permissions for grouping, search and tab managem
 - `tabGroups`: Create and manage tab groups.
 - `storage`: Save rules, language, theme, and other preferences in browser extension storage.
 - `alarms`: Periodically check for inactive tabs so the optional auto-close feature keeps working after the extension's background service worker is suspended.
-- `webNavigation`: Detect which tab opened a new tab (so a tab opened from a grouped page can join the same group), including pages that use `rel="noopener"`. Only the relation between the two tabs is kept, in memory, for a few seconds.
+- `webNavigation`: Identify the embedded page supplying an authorized dynamic title and detect which page opened a new tab for grouping. The grouping relation stays in memory for a few seconds.
 - `scripting`: Open the in-page quick search interface and register the optional click-source recorder described below.
 - `search`: Send an explicitly requested **⌘/Ctrl + Enter** search to the browser's configured default search provider.
 - `activeTab`: Open quick search in the current page using temporary access granted by the browser.
@@ -130,6 +136,8 @@ TabAssistant uses these browser permissions for grouping, search and tab managem
 - `sidePanel`: Open the extension in the browser's side panel.
 
 ### Optional site access
+
+Dynamic titles use the domains you add in their own settings tab. An embedded page can supply a title only when the browser also grants access to that page. See the [privacy policy](./PRIVACY.md) for how local title caching works.
 
 Saving AI configuration or testing a connection requests access to the configured API host. Turning on **Read page content and new-tab click context** separately requests site access to collect page descriptions, headings, bounded prose and clicked-link context. Turning capture off stops collection and unregisters its content script; existing host permissions remain available for API calls. You can revoke permissions in the browser extension settings. Nothing is requested at install time.
 

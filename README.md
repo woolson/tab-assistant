@@ -25,6 +25,7 @@ TabAssistant automatically organizes new tabs and puts open tabs, bookmarks and 
 | **Rule-based grouping** | Match by domain, regular expression, or a combination of conditions. Enable rules individually or drag them to set their priority. |
 | **On-device semantic search** | After enabling it, use everyday language to find tabs, bookmarks, and pages from your latest 10,000 history entries. |
 | **Quick search** | Search tabs across windows, bookmarks and history from a keyboard-driven palette. Choose Classic, Frosted or Liquid Glass. |
+| **Dynamic titles** | Give tabs more descriptive titles from the content of sites you enable. Titles are cached on this device for 24 hours by default. |
 | **Tab management** | Use the toolbar popup or side panel to expand and collapse groups, close tabs in bulk and restore recently closed pages. |
 | **Idle cleanup** | Enable auto-close after a time you choose. Lock an important tab or group to protect it. Auto-close is off by default. |
 
@@ -36,7 +37,7 @@ TabAssistant automatically organizes new tabs and puts open tabs, bookmarks and 
 
 Use **Import** and **Export** at the top of **Settings** to move rules and preferences between devices as JSON.
 
-After an update, a badge appears on the toolbar icon. The next time you open the popup or side panel, you’ll see what's new. Dismiss it to clear the reminder, or revisit it under **About → What's new**. [Read the 1.8.0 release notes in Chinese](./releases/tab-assistant-1.8.0-notes.md).
+After an update, a badge appears on the toolbar icon. The next time you open the popup or side panel, you’ll see what's new. Dismiss it to clear the reminder, or revisit it under **About → What's new**. [Read the 1.9.0 release notes](./releases/tab-assistant-1.9.0-notes.md).
 
 ## On-device semantic search
 

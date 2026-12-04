@@ -1,10 +1,12 @@
 import React from 'react';
-import { AppstoreOutlined, BgColorsOutlined, ClockCircleOutlined, FileSearchOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons';
+import { AppstoreOutlined, BgColorsOutlined, ClockCircleOutlined, FileSearchOutlined, FontSizeOutlined, SearchOutlined, SettingOutlined } from '@ant-design/icons';
 import type { ReleaseHighlight } from '@/common/releaseNotes';
 import { useI18n } from '@/common/i18n';
 import './style.less';
 
 const icons = {
+  pageTitles: <FontSizeOutlined />,
+  liquidGlass: <BgColorsOutlined />,
   semanticSearch: <SearchOutlined />,
   pageIndex: <FileSearchOutlined />,
   grouping: <AppstoreOutlined />,

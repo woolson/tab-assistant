@@ -11,7 +11,7 @@ import { openLink } from '@/common';
 import { useI18n } from '@/common/i18n';
 import PackageJson from '../../../../package.json';
 import AboutFeatures from './AboutFeatures';
-import { CURRENT_RELEASE, RELEASE_170 } from '@/common/releaseNotes';
+import { CURRENT_RELEASE, RELEASE_180, RELEASE_170 } from '@/common/releaseNotes';
 import ReleaseHighlights from '../WhatsNew/ReleaseHighlights';
 import './style.less';
 
@@ -107,21 +107,25 @@ export const About: React.FC<{ isDarkMode: boolean; onShowWhatsNew: () => void }
             <ReleaseHighlights highlights={CURRENT_RELEASE.highlights} />
           </section>
 
-          <section className="release-entry">
-            <span className="release-node" />
-            <div className="release-heading">
-              <div>
-                <h3>v{RELEASE_170.version}</h3>
-                <time dateTime={RELEASE_170.date}>{RELEASE_170.date}</time>
+          {[RELEASE_180, RELEASE_170].map(release => (
+            <section className="release-entry" key={release.version}>
+              <span className="release-node" />
+              <div className="release-heading">
+                <div>
+                  <h3>v{release.version}</h3>
+                  <time dateTime={release.date}>{release.date}</time>
+                </div>
               </div>
-            </div>
-            <ReleaseHighlights highlights={RELEASE_170.highlights} />
-            <h4>{t('etc').replace('：', '').replace(':', '')}</h4>
-            <ul>
-              <li><strong>{t('changelog1707Title')}</strong> {t('changelog1707')}</li>
-              <li><strong>{t('changelog1708Title')}</strong> {t('changelog1708')}</li>
-            </ul>
-          </section>
+              <ReleaseHighlights highlights={release.highlights} />
+              {release.version === RELEASE_170.version && <>
+                <h4>{t('etc').replace('：', '').replace(':', '')}</h4>
+                <ul>
+                  <li><strong>{t('changelog1707Title')}</strong> {t('changelog1707')}</li>
+                  <li><strong>{t('changelog1708Title')}</strong> {t('changelog1708')}</li>
+                </ul>
+              </>}
+            </section>
+          ))}
 
           <section className="release-entry">
             <span className="release-node" />

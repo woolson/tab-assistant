@@ -3,47 +3,36 @@ import { Button, Modal } from 'antd';
 import { ArrowRightOutlined } from '@ant-design/icons';
 import { CURRENT_RELEASE } from '@/common/releaseNotes';
 import { useI18n, type TranslationKey } from '@/common/i18n';
-import SemanticSearchLight from '@/assets/img/updates/semantic-search-180.webp';
-import SemanticSearchDark from '@/assets/img/updates/semantic-search-180-dark.webp';
 import PageIndexLight from '@/assets/img/updates/page-index-180.webp';
 import PageIndexDark from '@/assets/img/updates/page-index-180-dark.webp';
-import ConditionGroupingLight from '@/assets/img/updates/condition-grouping-180.webp';
-import ConditionGroupingDark from '@/assets/img/updates/condition-grouping-180-dark.webp';
-import SettingsCategoriesLight from '@/assets/img/updates/settings-categories-180.webp';
-import SettingsCategoriesDark from '@/assets/img/updates/settings-categories-180-dark.webp';
+import { DynamicTitlesArtwork, LiquidGlassArtwork } from './ReleaseArtwork';
 import './style.less';
 
 type FeatureId = (typeof CURRENT_RELEASE.highlights)[number]['id'];
 
 const previews: Record<FeatureId, {
-  artwork: { light: string; dark: string };
+  artwork: { light: string; dark: string } | React.ComponentType<{ label: string }>;
   tab: TranslationKey;
   alt: TranslationKey;
   action: TranslationKey;
 }> = {
-  semanticSearch: {
-    artwork: { light: SemanticSearchLight, dark: SemanticSearchDark },
-    tab: 'updateSemanticSearchTab',
-    alt: 'updateSemanticSearchPreview',
-    action: 'updateSemanticSearchSettings',
+  pageTitles: {
+    artwork: DynamicTitlesArtwork,
+    tab: 'pageTitleTab',
+    alt: 'updatePageTitlesPreview',
+    action: 'updatePageTitlesSettings',
+  },
+  liquidGlass: {
+    artwork: LiquidGlassArtwork,
+    tab: 'quickSearchLiquid',
+    alt: 'updateLiquidGlassPreview',
+    action: 'updateLiquidGlassSettings',
   },
   pageIndex: {
     artwork: { light: PageIndexLight, dark: PageIndexDark },
     tab: 'updatePageIndexTab',
     alt: 'updatePageIndexPreview',
     action: 'updatePageIndexSettings',
-  },
-  grouping: {
-    artwork: { light: ConditionGroupingLight, dark: ConditionGroupingDark },
-    tab: 'updateGroupingTab',
-    alt: 'updateGroupingPreview',
-    action: 'updateGroupingOpen',
-  },
-  settings: {
-    artwork: { light: SettingsCategoriesLight, dark: SettingsCategoriesDark },
-    tab: 'updateSettingsTab',
-    alt: 'updateSettingsPreview',
-    action: 'updateSettingsOpen',
   },
 };
 
@@ -54,15 +43,14 @@ const WhatsNew: React.FC<{
   isDarkMode: boolean;
   saving: boolean;
   onClose: () => void;
+  onTitleSettings: () => void;
   onSearchSettings: () => void;
   onPageIndexSettings: () => void;
-  onGrouping: () => void;
-  onGeneralSettings: () => void;
-}> = ({ open, isDarkMode, saving, onClose, onSearchSettings, onPageIndexSettings, onGrouping, onGeneralSettings }) => {
+}> = ({ open, isDarkMode, saving, onClose, onTitleSettings, onSearchSettings, onPageIndexSettings }) => {
   const { t } = useI18n();
   const [activeIndex, setActiveIndex] = useState(0);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const actions = { semanticSearch: onSearchSettings, pageIndex: onPageIndexSettings, grouping: onGrouping, settings: onGeneralSettings };
+  const actions = { pageTitles: onTitleSettings, liquidGlass: onSearchSettings, pageIndex: onPageIndexSettings };
   const activeId = highlights[activeIndex].id;
 
   const selectTab = (index: number) => {
@@ -143,6 +131,7 @@ const WhatsNew: React.FC<{
         {highlights.map(({ id, title, description }, index) => {
           const active = index === activeIndex;
           const preview = previews[id];
+          const { artwork } = preview;
           return (
             <section
               key={id}
@@ -154,9 +143,9 @@ const WhatsNew: React.FC<{
               tabIndex={active ? 0 : undefined}
             >
               <figure className="update-notice-artwork">
-                {active && (
-                  <img src={isDarkMode ? preview.artwork.dark : preview.artwork.light} alt={t(preview.alt)} decoding="async" draggable={false} />
-                )}
+                {active && (typeof artwork === 'object'
+                  ? <img src={isDarkMode ? artwork.dark : artwork.light} alt={t(preview.alt)} decoding="async" draggable={false} />
+                  : React.createElement(artwork, { label: t(preview.alt) }))}
                 <figcaption aria-hidden="true">{t('updatePreviewLabel')}</figcaption>
               </figure>
               <h3>{t(title)}</h3>

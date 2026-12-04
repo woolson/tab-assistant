@@ -1,5 +1,15 @@
 /** 每次发布在这里维护实际开放的功能，升级介绍与关于页共用。 */
 export const CURRENT_RELEASE = {
+  version: '1.9.0',
+  date: '2026-12-05',
+  highlights: [
+    { id: 'pageTitles', title: 'updatePageTitlesTitle', description: 'updatePageTitlesDescription' },
+    { id: 'liquidGlass', title: 'updateLiquidGlassTitle', description: 'updateLiquidGlassDescription' },
+    { id: 'pageIndex', title: 'updateEnhancedIndexTitle', description: 'updateEnhancedIndexDescription' },
+  ] as const,
+}
+
+export const RELEASE_180 = {
   version: '1.8.0',
   date: '2026-11-27',
   highlights: [
@@ -20,4 +30,4 @@ export const RELEASE_170 = {
   ] as const,
 }
 
-export type ReleaseHighlight = (typeof CURRENT_RELEASE.highlights)[number] | (typeof RELEASE_170.highlights)[number]
+export type ReleaseHighlight = (typeof CURRENT_RELEASE.highlights | typeof RELEASE_180.highlights | typeof RELEASE_170.highlights)[number]

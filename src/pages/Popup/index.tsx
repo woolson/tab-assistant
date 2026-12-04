@@ -237,10 +237,6 @@ const PopupApp: React.FC<{
     setHighlightSetting(undefined);
   };
 
-  const goToGrouping = async () => {
-    if (await closeWhatsNew()) changePage('rules');
-  };
-
   return (
     <div className={`popup-app surface-${surface}${isDarkMode ? ' is-dark' : ''}`}>
       <ConfigProvider
@@ -351,10 +347,9 @@ const PopupApp: React.FC<{
           isDarkMode={isDarkMode}
           saving={savingUpdateNotice}
           onClose={() => { void closeWhatsNew(); }}
+          onTitleSettings={() => { void goToSettingsSection('titles'); }}
           onSearchSettings={() => { void goToSettingsSection('search'); }}
           onPageIndexSettings={() => { void goToSettingsSection('pageIndex'); }}
-          onGrouping={() => { void goToGrouping(); }}
-          onGeneralSettings={() => { void goToSettingsSection('appearance'); }}
         />
       </ConfigProvider>
     </div>

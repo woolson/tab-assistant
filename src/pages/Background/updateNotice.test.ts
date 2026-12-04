@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { CURRENT_RELEASE, RELEASE_170 } from '../../common/releaseNotes.ts'
+import { CURRENT_RELEASE, RELEASE_180, RELEASE_170 } from '../../common/releaseNotes.ts'
 import { acknowledgeUpdateNotice, hasUnreadUpdate, UPDATE_NOTICE_KEY } from '../../common/updateNotice.ts'
 import { setupUpdateNotice } from './updateNotice.ts'
 
@@ -56,7 +56,7 @@ async function waitFor(predicate: () => boolean) {
 test('the release introduction matches the packaged version and includes only available features', () => {
   const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'))
   assert.equal(CURRENT_RELEASE.version, pkg.version)
-  assert.deepEqual(CURRENT_RELEASE.highlights.map(feature => feature.id), ['semanticSearch', 'pageIndex', 'grouping', 'settings'])
+  assert.deepEqual(CURRENT_RELEASE.highlights.map(feature => feature.id), ['pageTitles', 'liquidGlass', 'pageIndex'])
 })
 
 test('fresh installs, browser updates, same-version reloads and downgrades never announce an upgrade', async () => {
@@ -65,9 +65,9 @@ test('fresh installs, browser updates, same-version reloads and downgrades never
   for (const details of [
     { reason: 'install' },
     { reason: 'chrome_update', previousVersion: '1.5.1' },
-    { reason: 'update', previousVersion: '1.8' },
-    { reason: 'update', previousVersion: '1.8.0' },
-    { reason: 'update', previousVersion: '1.9.0' },
+    { reason: 'update', previousVersion: CURRENT_RELEASE.version.replace(/\.0$/, '') },
+    { reason: 'update', previousVersion: CURRENT_RELEASE.version },
+    { reason: 'update', previousVersion: '99.0.0' },
     { reason: 'update', previousVersion: 'broken' },
     { reason: 'update' },
   ]) b.onInstalled.emit(details)
@@ -76,17 +76,17 @@ test('fresh installs, browser updates, same-version reloads and downgrades never
   assert.equal(b.badge.text, '')
 })
 
-test('upgrading from 1.7.0 replaces its saved notice without changing other local settings', async () => {
+test('upgrading from the previous release replaces its saved notice without changing other local settings', async () => {
   const b = browser(CURRENT_RELEASE.version, {
-    [UPDATE_NOTICE_KEY]: { version: RELEASE_170.version, previousVersion: '1.5.1', read: false },
+    [UPDATE_NOTICE_KEY]: { version: RELEASE_180.version, previousVersion: RELEASE_170.version, read: false },
     TA_SIDE_PANEL_GUIDE_PENDING: true,
     otherSetting: { enabled: true },
   })
   await setupUpdateNotice(b.api).ready
   assert.equal(b.badge.text, '')
-  b.onInstalled.emit({ reason: 'update', previousVersion: RELEASE_170.version })
+  b.onInstalled.emit({ reason: 'update', previousVersion: RELEASE_180.version })
   await waitFor(() => b.badge.text === '新')
-  assert.deepEqual(b.local[UPDATE_NOTICE_KEY], { version: CURRENT_RELEASE.version, previousVersion: RELEASE_170.version, read: false })
+  assert.deepEqual(b.local[UPDATE_NOTICE_KEY], { version: CURRENT_RELEASE.version, previousVersion: RELEASE_180.version, read: false })
   assert.equal(b.local.TA_SIDE_PANEL_GUIDE_PENDING, true)
   assert.deepEqual(b.local.otherSetting, { enabled: true })
   assert.ok(b.badge.title.includes(CURRENT_RELEASE.version))
@@ -122,7 +122,8 @@ test('dismissing clears the badge across views and the same version stays read a
   assert.equal((restarted.local[UPDATE_NOTICE_KEY] as any).read, true)
   assert.equal(restarted.badge.text, '')
 
-  const nextVersion = '1.9.0'
+  const [major, minor, patch] = CURRENT_RELEASE.version.split('.').map(Number)
+  const nextVersion = `${major}.${minor}.${patch + 1}`
   const nextRelease = browser(nextVersion, b.local)
   await setupUpdateNotice(nextRelease.api).ready
   nextRelease.onInstalled.emit({ reason: 'update', previousVersion: CURRENT_RELEASE.version })
