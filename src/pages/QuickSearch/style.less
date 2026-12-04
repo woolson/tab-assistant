@@ -209,6 +209,25 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
   border: 0;
   background: transparent;
 }
+:root[data-theme='light'][data-material='liquid'] :is(.quick-search-filter-selection, .quick-search-selection) .ta-glass-scene {
+  --qs-glass-rgb: 255, 255, 255;
+}
+:root[data-theme='light'][data-material='liquid'] .quick-search-filter-selection .ta-glass-scene {
+  --ta-glass-fill-opacity: calc(var(--qs-glass-opacity) + .30);
+}
+:root[data-theme='light'][data-material='liquid'] .quick-search-selection .ta-glass-scene {
+  --ta-glass-fill-opacity: .65;
+}
+:root[data-theme='light'][data-material='liquid'] .quick-search-selection .ta-glass-rim {
+  box-shadow: inset 0 0 0 var(--qs-line-width) var(--ta-glass-edge);
+}
+:root[data-theme='light'][data-material='liquid'] .quick-search-filters button.is-active { font-weight: 700; }
+:root[data-theme='light'][data-material='liquid'] .quick-search-filters button.is-active > span { font-weight: 400; }
+:root[data-theme='light'][data-material='liquid'] .quick-search-result.is-selected .quick-search-result-heading strong {
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 :root[data-material='liquid'] .quick-search-result-icon { color: #4469a3; border-color: var(--qs-line); background: var(--qs-surface); }
 :root[data-material='liquid'] .quick-search-result-icon.is-bookmark { color: #98743f; }
 :root[data-material='liquid'] .quick-search-result-icon.is-history { color: #8061aa; }

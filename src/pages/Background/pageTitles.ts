@@ -1,12 +1,13 @@
 import { hasPageOrigin, hasPageOrigins, pageIndexUrl } from '../../common/pageIndex'
-import { PAGE_TITLE_CONFIG_KEY, PAGE_TITLE_CONTROL, PAGE_TITLE_REFRESH, pageTitleDomain, pageTitleDomains, pageTitlePatterns, readPageTitleConfig, type PageTitleConfig } from '../../common/pageTitles'
+import { PAGE_TITLE_CONFIG_KEY, PAGE_TITLE_CONTROL, PAGE_TITLE_REFRESH, isPageTitleCacheHours, pageTitleDomain, pageTitleDomains, pageTitlePatterns, readPageTitleConfig, type PageTitleConfig } from '../../common/pageTitles'
 import { injectWithTimeout, pageIndexTab } from './pageIndexBackfill'
+import { createPageTitleCache } from './pageTitleCache'
 
 const SCRIPT_ID = 'ta-page-titles'
 const REQUESTS_KEY = 'TA_PAGE_TITLE_REQUESTS'
 const REQUEST_MS = 5 * 60 * 1000
 type DomainRequest = { domain: string; id: string; until: number }
-type TitleMessage = { action?: unknown; domain?: unknown; requestId?: unknown }
+type TitleMessage = { action?: unknown; domain?: unknown; requestId?: unknown; cacheHours?: unknown }
 
 function hasDomainPermission(domain: string) {
   return hasPageOrigins(pageTitlePatterns(domain))
@@ -14,6 +15,7 @@ function hasDomainPermission(domain: string) {
 
 export function setupPageTitles(scriptFile: string, inject: (tabId: number) => Promise<unknown>) {
   let config = readPageTitleConfig()
+  const cache = createPageTitleCache(async () => (await config).cacheHours)
   let changes = Promise.resolve<unknown>(undefined)
 
   function enqueue<T>(operation: () => Promise<T>): Promise<T> {
@@ -77,9 +79,19 @@ export function setupPageTitles(scriptFile: string, inject: (tabId: number) => P
     return chrome.storage.session.set({ [REQUESTS_KEY]: value })
   }
 
-  function control({ action, domain: value, requestId }: TitleMessage) {
+  function control({ action, domain: value, requestId, cacheHours }: TitleMessage) {
     return enqueue(async () => {
       const current = await config
+      if (action === 'set-cache-hours') {
+        if (!isPageTitleCacheHours(cacheHours)) return false
+        if (cacheHours !== current.cacheHours) {
+          const next = { ...current, cacheHours }
+          await chrome.storage.local.set({ [PAGE_TITLE_CONFIG_KEY]: next })
+          config = Promise.resolve(next)
+          if (next.enabled) void updateOpenTabs(next.domains, false).catch(() => {})
+        }
+        return true
+      }
       if (action === 'enable' || action === 'disable') {
         await apply({ ...current, enabled: action === 'enable' })
         return true
@@ -146,8 +158,9 @@ export function setupPageTitles(scriptFile: string, inject: (tabId: number) => P
   chrome.permissions?.onRemoved?.addListener(() => reconcile())
   reconcile(true)
 
-  return async (url: URL) => {
+  async function canUpdateTitle(url: URL) {
     const current = await config
     return current.enabled && current.domains.includes(url.hostname) && await hasPageOrigin(url.origin)
   }
+  return { canUpdateTitle, cache }
 }

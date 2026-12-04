@@ -1,6 +1,6 @@
 import {
   PAGE_INDEX_ALL_ORIGINS, PAGE_INDEX_ALL_SITES, PAGE_INDEX_CAPTURE, PAGE_INDEX_CONFIG_KEY, PAGE_INDEX_READY,
-  hasPageOrigin, pageIndexDocument, pageIndexGrantForOrigin, pageIndexIdentifiers, pageIndexKey,
+  hasPageOrigin, pageIndexDocument, pageIndexGrantForOrigin, pageIndexIdentifiers, pageIndexKey, pageIndexText,
   pageIndexKind, pageIndexOrigin, pageIndexPattern, pageIndexUrl, readPageIndexConfig,
   type IndexedPageContent, type PageIndexConfig, type PageIndexGrant, type PageIndexIssue, type PageIndexSettings,
 } from '../../common/pageIndex'
@@ -260,7 +260,7 @@ async function access(sender: FrameSender, visible: boolean, observedUrl?: strin
   const verifyTopDocument = !frame && source.href !== top.href
   if (verifyTopDocument && pageIndexUrl(observedUrl)?.href !== top.href) return
   const config = await pageIndexConfig()
-  const title = !frame && pageIndexTab(tab) && await pageTitleAccess?.(top)
+  const title = !frame && pageIndexTab(tab) && await pageTitleAccess?.canUpdateTitle(top)
   const indexing = config.enabled && await hooks.active()
   const shouldBeForeground = indexing && tab.active && visible
   const foreground = shouldBeForeground && (typeof tab.windowId !== 'number' || !chrome.windows?.get ||
@@ -276,7 +276,7 @@ async function access(sender: FrameSender, visible: boolean, observedUrl?: strin
   return { config, grants, source: frame ? source : top, top, frame, kind, background: grants ? background : undefined, title, identifiers: { ...identifiers, ...frameIdentifiers } }
 }
 
-async function receive(message: { type: string; visible?: boolean; url?: string; tabUrl?: string; summary?: unknown }, sender: FrameSender) {
+async function receive(message: { type: string; visible?: boolean; url?: string; tabUrl?: string; summary?: unknown; titleCache?: true | { label?: unknown } }, sender: FrameSender) {
   const observedAt = Date.now()
   const currentEpoch = epoch
   const page = await access(sender, message.visible === true, message.url)
@@ -285,8 +285,14 @@ async function receive(message: { type: string; visible?: boolean; url?: string;
   if (message.type === PAGE_INDEX_READY) {
     const index = !!page.grants && canIndex
     if (!index && !page.title) return { ok: false }
+    const cache = page.title && pageIndexUrl(message.url)?.href === page.top.href ? pageTitleAccess?.cache : undefined
+    const cachedTitle = message.titleCache === true ? await cache?.lookup(page.top) : undefined
+    if (message.titleCache && message.titleCache !== true) {
+      const label = pageIndexText(message.titleCache.label, 80)
+      if (label) await cache?.remember(page.top, label)
+    }
     return { ok: true, kind: page.kind, tabUrl: page.top.href, backfill: index && !!page.background,
-      ...(page.title ? { title: true } : {}), ...(!index ? { index: false } : {}) }
+      ...(page.title ? { title: true } : {}), ...(cachedTitle ? { cachedTitle } : {}), ...(!index ? { index: false } : {}) }
   }
   if (!canIndex || !hooks || !page.grants) return { ok: false }
   if (pageIndexUrl(message.url)?.href !== page.source.href || page.frame && message.tabUrl !== page.top.href) return { ok: false, restart: true }
@@ -310,7 +316,7 @@ export function setupPageIndex(callbacks: PageIndexHooks) {
   hooks = callbacks
   backfill = createPageIndexBackfill(injectTab)
   pageTitleAccess = setupPageTitles(SCRIPT_FILE, injectMain)
-  setupPageTitleFrames(SCRIPT_FILE, pageTitleAccess)
+  setupPageTitleFrames(SCRIPT_FILE, pageTitleAccess.canUpdateTitle, pageTitleAccess.cache)
   chrome.runtime.onMessage?.addListener((message, sender, respond) => {
     if (message?.type !== PAGE_INDEX_READY && message?.type !== PAGE_INDEX_CAPTURE) return false
     void receive(message, sender).then(respond, () => respond({ ok: false }))

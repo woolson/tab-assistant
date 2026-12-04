@@ -1,21 +1,21 @@
 import { PAGE_INDEX_CAPTURE, PAGE_INDEX_CONFIG_KEY, PAGE_INDEX_READY, type PageIndexKind, type PageIndexSummary } from '../../common/pageIndex'
 import { SEMANTIC_CONFIG_KEY } from '../../common/semanticSearch'
-import { PAGE_TITLE_FRAME_LABEL, PAGE_TITLE_FRAME_START, PAGE_TITLE_FRAME_STOP, PAGE_TITLE_REFRESH, type PageTitleFrameRequest, type PageTitleFrameSubscription } from '../../common/pageTitles'
+import { PAGE_TITLE_FRAME_LABEL, PAGE_TITLE_FRAME_START, PAGE_TITLE_FRAME_STOP, PAGE_TITLE_REFRESH, type CachedPageTitle, type PageTitleFrameRequest, type PageTitleFrameSubscription } from '../../common/pageTitles'
 import { watchStablePage } from './pageChanges'
 import { readPageIndexSummary } from './pageIndexSummary'
 import { createPageTitleUpdater, pageTitleLabel } from './pageTitle'
 import { primaryTitleFrame, sameTitleFrame, watchFrameTitle, type PageTitleFrame } from './pageTitleFrames'
 
-type PageIndexAccess = { ok?: boolean; kind?: PageIndexKind; tabUrl?: string; backfill?: boolean; index?: boolean; title?: boolean }
+type PageIndexAccess = { ok?: boolean; kind?: PageIndexKind; tabUrl?: string; backfill?: boolean; index?: boolean; title?: boolean; cachedTitle?: CachedPageTitle }
 type PageIndexRuntime = { build: string; start: () => void; dispose: () => void }
-type FollowedFrame = { frame: PageTitleFrame; request: PageTitleFrameRequest; kind: PageIndexKind; documentId?: string; label?: string }
-type TitleMessage = PageTitleFrameSubscription & { type?: string; documentId?: string; label?: string }
+type FollowedFrame = { frame: PageTitleFrame; request: PageTitleFrameRequest; kind: PageIndexKind; frameHint: boolean; documentId?: string; label?: string; cached?: boolean }
+type TitleMessage = PageTitleFrameSubscription & { type?: string; documentId?: string; label?: string; cached?: boolean }
 const scope = globalThis as typeof globalThis & { __taPageIndex?: PageIndexRuntime; __taDisposePageIndex?: () => void }
 const visible = () => document.visibilityState === 'visible'
 
-function requestAccess(done: (response?: PageIndexAccess) => void) {
+function requestAccess(done: (response?: PageIndexAccess) => void, titleCache?: true | { label: string }) {
   try {
-    chrome.runtime.sendMessage({ type: PAGE_INDEX_READY, url: location.href, visible: visible() }, (response?: PageIndexAccess) => {
+    chrome.runtime.sendMessage({ type: PAGE_INDEX_READY, url: location.href, visible: visible(), titleCache }, (response?: PageIndexAccess) => {
       done(chrome.runtime.lastError ? undefined : response)
     })
   } catch { done() }
@@ -38,7 +38,6 @@ function install(): PageIndexRuntime {
   }
 
   function stopFrame(frame: FollowedFrame) {
-    if (!frame.documentId) return
     try {
       chrome.runtime.sendMessage({ ...frame.request, type: PAGE_TITLE_FRAME_STOP, documentId: frame.documentId }, () => { void chrome.runtime.lastError })
     } catch { /* The extension or document may have been replaced. */ }
@@ -54,12 +53,15 @@ function install(): PageIndexRuntime {
     return primaryTitleFrame(document)
   }
 
-  function followFrame(frame: PageTitleFrame | undefined, tabUrl: string, kind: PageIndexKind) {
-    if (followedFrame?.request.tabUrl === tabUrl && sameTitleFrame(followedFrame.frame, frame)) return followedFrame.label
+  function followFrame(frame: PageTitleFrame | undefined, tabUrl: string, kind: PageIndexKind, frameHint: boolean) {
+    if (followedFrame?.request.tabUrl === tabUrl && sameTitleFrame(followedFrame.frame, frame)) {
+      followedFrame.frameHint = frameHint
+      return followedFrame.label
+    }
     clearFrame()
     if (!frame) return
     const request = { requestId: crypto.randomUUID(), index: frame.index, tabUrl }
-    const pending: FollowedFrame = { frame, request, kind }
+    const pending: FollowedFrame = { frame, request, kind, frameHint }
     followedFrame = pending
     try {
       chrome.runtime.sendMessage({ ...request, type: PAGE_TITLE_FRAME_START }, response => {
@@ -73,12 +75,18 @@ function install(): PageIndexRuntime {
   function start() {
     stopWatching()
     const current = generation
+    const startedUrl = location.href
     const currentRun = () => !disposed && current === generation
     requestAccess(response => {
       if (!currentRun()) return
+      if (location.href !== startedUrl) { start(); return }
       if (!response?.ok || !response.kind || !response.tabUrl) { clearFrame(); title.restore(); return }
       const { kind, tabUrl, backfill, title: updateTitle, index = true } = response
+      const cachedTitle = updateTitle && response.cachedTitle && response.cachedTitle.expiresAt > Date.now() ? response.cachedTitle : undefined
+      const cachedLabel = cachedTitle && 'label' in cachedTitle ? cachedTitle.label : undefined
+      const frameHint = Boolean(cachedTitle && 'useFrame' in cachedTitle)
       if (!updateTitle) { clearFrame(); title.restore() }
+      if (cachedLabel) { clearFrame(); title.update(startedUrl, title.original(), cachedLabel, true) }
 
       const send = (url: string, summary: PageIndexSummary) => {
         try {
@@ -94,26 +102,42 @@ function install(): PageIndexRuntime {
       if (!updateTitle && (!index || backfill || !visible())) return
 
       let latestSample = 0
+      let lastSavedLabel: string | undefined
       stop = watchStablePage(url => {
+        if (updateTitle && (url !== startedUrl || cachedTitle && cachedTitle.expiresAt <= Date.now())) {
+          return { signature: JSON.stringify([url, 'refresh']), value: undefined }
+        }
         const original = title.original()
-        const summary = readPageIndexSummary(document, kind, original)
-        const label = updateTitle ? pageTitleLabel(document, summary, kind, original) : ''
-        const frame = updateTitle ? frameForTitle(summary, kind, original) : undefined
+        const hintedFrame = frameHint ? primaryTitleFrame(document) : undefined
+        const readTitle = updateTitle && !cachedLabel && !hintedFrame
+        const summary = readTitle || index && !backfill && visible() ? readPageIndexSummary(document, kind, original) : undefined
+        const label = cachedLabel || (readTitle && summary ? pageTitleLabel(document, summary, kind, original) : '')
+        const frame = hintedFrame || (readTitle && summary ? frameForTitle(summary, kind, original) : undefined)
         if (frame && !frameIds.has(frame.element)) frameIds.set(frame.element, ++nextFrameId)
         return { signature: JSON.stringify([url, original, summary, label, title.revision(),
           frame && [frameIds.get(frame.element), frame.index, frame.source]]), value: { original, summary, label, frame } }
       }, (url, _signature, value) => {
-        if (index && !backfill && visible()) send(url, value.summary)
+        if (!value) {
+          if (url !== startedUrl) { clearFrame(); title.restore() }
+          start()
+          return
+        }
+        if (index && !backfill && visible() && value.summary) send(url, value.summary)
         if (!updateTitle) return
         const sample = ++latestSample
         // Revalidate the site grant before applying a local title.
         requestAccess(access => {
           if (!currentRun() || sample !== latestSample || location.href !== url) return
-          if (access?.ok && access.title) title.update(url, value.original, followFrame(value.frame, url, kind) || value.label)
-          else { clearFrame(); title.restore() }
+          if (!access?.ok || !access.title) { clearFrame(); title.restore(); return }
+          const label = followFrame(value.frame, url, kind, frameHint) || value.label
+          const applied = title.update(url, value.original, label, Boolean(cachedLabel || followedFrame?.cached))
+          if (applied && !value.frame && !cachedLabel && label !== lastSavedLabel) {
+            lastSavedLabel = label
+            requestAccess(() => {}, { label })
+          }
         })
       }, true, updateTitle === true)
-    })
+    }, true)
   }
 
   const settingsChanged = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
@@ -126,7 +150,7 @@ function install(): PageIndexRuntime {
     }
   }
 
-  const titleMessage = (message: TitleMessage, sender: chrome.runtime.MessageSender, respond: (result: { ok: boolean }) => void) => {
+  const titleMessage = (message: TitleMessage, sender: chrome.runtime.MessageSender, respond: (result: { ok: boolean; applied?: boolean }) => void) => {
     if (sender.id !== chrome.runtime.id) return
     if (message?.type === PAGE_TITLE_REFRESH) {
       if (followedFrame) { clearFrame(); title.restore() }
@@ -145,12 +169,20 @@ function install(): PageIndexRuntime {
       if (!frame || frame.request.requestId !== message.requestId || url !== message.tabUrl || url !== frame.request.tabUrl ||
         !message.documentId || frame.documentId && frame.documentId !== message.documentId) return
       const original = title.original()
-      const summary = readPageIndexSummary(document, frame.kind, original)
-      if (!sameTitleFrame(frame.frame, frameForTitle(summary, frame.kind, original))) return
+      const summary = frame.frameHint ? undefined : readPageIndexSummary(document, frame.kind, original)
+      const currentFrame = summary ? frameForTitle(summary, frame.kind, original) : primaryTitleFrame(document)
+      if (!sameTitleFrame(frame.frame, currentFrame)) {
+        clearFrame()
+        title.restore()
+        start()
+        return
+      }
       frame.documentId = message.documentId
       frame.label = message.label
-      title.update(url, original, frame.label || pageTitleLabel(document, summary, frame.kind, original))
-      respond({ ok: true })
+      frame.cached = message.cached
+      const fallback = summary ? pageTitleLabel(document, summary, frame.kind, original) : ''
+      const applied = title.update(url, original, frame.label || fallback, message.cached === true)
+      respond({ ok: true, applied })
     }
   }
   const frameLoaded = (event: Event) => {

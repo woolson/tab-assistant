@@ -30,15 +30,15 @@ export function createPageTitleUpdater(doc: Pick<Document, 'title'>) {
     written = undefined
   }
 
-  function update(url: string, expectedTitle: string, label: string) {
+  function update(url: string, expectedTitle: string, label: string, cached = false): boolean {
     const current = original()
-    if (current !== expectedTitle) return
+    if (current !== expectedTitle) return false
     const site = pageIndexText(current, 48)
     const context = pageIndexText(label, 48)
     if (!context || current.normalize('NFKC').toLowerCase().includes(context.normalize('NFKC').toLowerCase()) ||
-      lastView && lastView.url !== url && lastView.label === context) {
+      !cached && lastView && lastView.url !== url && lastView.label === context) {
       restore()
-      return
+      return false
     }
     const next = site ? `${context} · ${site}` : context
     lastView = { url, label: context }
@@ -46,6 +46,7 @@ export function createPageTitleUpdater(doc: Pick<Document, 'title'>) {
       written = next
       doc.title = next
     }
+    return true
   }
 
   return { original, update, restore, revision: () => revision }

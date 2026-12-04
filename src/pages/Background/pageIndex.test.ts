@@ -88,8 +88,8 @@ test('settings grant exact sites, and cross-origin WAP summaries require both li
   })
   const send = (type: string, sender: object, value: object = {}) =>
     new Promise<any>(resolve => messages.emit({ type, visible: true, ...value }, sender, resolve))
-  const title = (action: string, domain?: string, requestId?: string) => send(PAGE_TITLE_CONTROL,
-    { id: 'test-extension', url: 'chrome-extension://test-extension/sidepanel.html', frameId: 0 }, { action, domain, requestId })
+  const titleSettings = { id: 'test-extension', url: 'chrome-extension://test-extension/sidepanel.html', frameId: 0 }
+  const title = (action: string, domain?: string, requestId?: string) => send(PAGE_TITLE_CONTROL, titleSettings, { action, domain, requestId })
   const top = { id: 'test-extension', frameId: 0, url: pre, tab: tabs.get(1) }
   const inner = { ...top, frameId: 2, url: frame, documentId: 'frame-document', documentLifecycle: 'active' }
   assert.deepEqual((await controlPageIndex('status', undefined)).pageIndex, { enabled: false, origins: [], allSites: false })
@@ -179,7 +179,7 @@ test('settings grant exact sites, and cross-origin WAP summaries require both li
   const other = { ...top, url: otherUrl, tab: tabs.get(2) }
   assert.deepEqual(await send(PAGE_INDEX_READY, other), { ok: true, kind: 'web', tabUrl: otherUrl, backfill: false })
   assert.equal((await title('request-add', 'another.example.com', 'pre-granted')).ok, true)
-  assert.deepEqual(local[PAGE_TITLE_CONFIG_KEY], { enabled: false, domains: ['another.example.com'] })
+  assert.deepEqual(local[PAGE_TITLE_CONFIG_KEY], { enabled: false, domains: ['another.example.com'], cacheHours: 24 })
   assert.equal((await send(PAGE_INDEX_READY, other)).title, undefined)
   assert.equal((await title('enable')).ok, true)
   assert.deepEqual(await send(PAGE_INDEX_READY, other), { ok: true, kind: 'web', tabUrl: otherUrl, backfill: false, title: true })
@@ -220,7 +220,7 @@ test('settings grant exact sites, and cross-origin WAP summaries require both li
   assert.equal((await title('disable')).ok, true)
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(refreshedTitles, [2, 4])
-  assert.deepEqual(local[PAGE_TITLE_CONFIG_KEY], { enabled: false, domains: ['another.example.com'] })
+  assert.deepEqual(local[PAGE_TITLE_CONFIG_KEY], { enabled: false, domains: ['another.example.com'], cacheHours: 24 })
   assert.equal(titleScript, undefined)
   assert.equal((await send(PAGE_INDEX_READY, other)).ok, false)
   assert.equal(browserGrants.size, PAGE_INDEX_ALL_ORIGINS.length)
@@ -230,7 +230,7 @@ test('settings grant exact sites, and cross-origin WAP summaries require both li
   assert.equal((await send(PAGE_INDEX_READY, background)).title, true)
   assert.equal((await title('remove', 'another.example.com')).ok, true)
   assert.equal((await send(PAGE_INDEX_READY, other)).ok, false)
-  assert.deepEqual(local[PAGE_TITLE_CONFIG_KEY], { enabled: true, domains: [] })
+  assert.deepEqual(local[PAGE_TITLE_CONFIG_KEY], { enabled: true, domains: [], cacheHours: 24 })
   await controlPageIndex('remove-all', undefined)
   assert.equal(browserGrants.size, 0)
 
@@ -261,10 +261,20 @@ test('settings grant exact sites, and cross-origin WAP summaries require both li
   })
   assert.equal((await send(PAGE_INDEX_READY, { ...titleTab, frameId: 1, url: consoleUrl + '/frame' })).ok, false)
   assert.equal((await send(PAGE_INDEX_CAPTURE, titleTab, { url: consoleUrl, summary: { detail: '只更新标签标题' } })).ok, false)
+  const saveTitle = { url: consoleUrl, titleCache: { label: '智能体管理' } }
+  const readTitle = { url: consoleUrl, titleCache: true }
+  assert.equal((await send(PAGE_INDEX_READY, titleTab, { ...saveTitle, url: consoleUrl + '/stale' })).ok, true)
+  assert.equal((await send(PAGE_INDEX_READY, titleTab, readTitle)).cachedTitle, undefined)
+  assert.equal((await send(PAGE_INDEX_READY, titleTab, saveTitle)).ok, true)
+  assert.equal((await send(PAGE_INDEX_READY, titleTab, readTitle)).cachedTitle.label, '智能体管理')
+  assert.equal((await send(PAGE_TITLE_CONTROL, titleSettings, { action: 'set-cache-hours', cacheHours: -1 })).ok, false)
+  assert.equal((await send(PAGE_TITLE_CONTROL, titleSettings, { action: 'set-cache-hours', cacheHours: 0 })).ok, true)
+  assert.deepEqual(local[PAGE_TITLE_CONFIG_KEY], { enabled: true, domains: [domain], cacheHours: 0 })
+  assert.equal((await send(PAGE_INDEX_READY, titleTab, readTitle)).cachedTitle, undefined)
   browserGrants.delete(`https://${domain}/*`)
   removed.emit({ origins: [`https://${domain}/*`] })
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(local[PAGE_TITLE_CONFIG_KEY].domains, [])
   assert.equal(titleScript, undefined)
-  assert.equal((await send(PAGE_INDEX_READY, titleTab)).ok, false)
+  assert.equal((await send(PAGE_INDEX_READY, titleTab, readTitle)).ok, false)
 })
