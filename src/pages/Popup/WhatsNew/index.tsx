@@ -3,27 +3,30 @@ import { Button, Modal } from 'antd';
 import { ArrowRightOutlined } from '@ant-design/icons';
 import { CURRENT_RELEASE } from '@/common/releaseNotes';
 import { useI18n, type TranslationKey } from '@/common/i18n';
-import PageIndexLight from '@/assets/img/updates/page-index-180.webp';
-import PageIndexDark from '@/assets/img/updates/page-index-180-dark.webp';
-import { DynamicTitlesArtwork, LiquidGlassArtwork } from './ReleaseArtwork';
+import DynamicTitlesLight from '@/assets/img/updates/dynamic-titles-190.webp';
+import DynamicTitlesDark from '@/assets/img/updates/dynamic-titles-190-dark.webp';
+import LiquidGlassLight from '@/assets/img/updates/liquid-glass-190.webp';
+import LiquidGlassDark from '@/assets/img/updates/liquid-glass-190-dark.webp';
+import PageIndexLight from '@/assets/img/updates/page-index-190.webp';
+import PageIndexDark from '@/assets/img/updates/page-index-190-dark.webp';
 import './style.less';
 
 type FeatureId = (typeof CURRENT_RELEASE.highlights)[number]['id'];
 
 const previews: Record<FeatureId, {
-  artwork: { light: string; dark: string } | React.ComponentType<{ label: string }>;
+  artwork: { light: string; dark: string };
   tab: TranslationKey;
   alt: TranslationKey;
   action: TranslationKey;
 }> = {
   pageTitles: {
-    artwork: DynamicTitlesArtwork,
+    artwork: { light: DynamicTitlesLight, dark: DynamicTitlesDark },
     tab: 'pageTitleTab',
     alt: 'updatePageTitlesPreview',
     action: 'updatePageTitlesSettings',
   },
   liquidGlass: {
-    artwork: LiquidGlassArtwork,
+    artwork: { light: LiquidGlassLight, dark: LiquidGlassDark },
     tab: 'quickSearchLiquid',
     alt: 'updateLiquidGlassPreview',
     action: 'updateLiquidGlassSettings',
@@ -143,9 +146,7 @@ const WhatsNew: React.FC<{
               tabIndex={active ? 0 : undefined}
             >
               <figure className="update-notice-artwork">
-                {active && (typeof artwork === 'object'
-                  ? <img src={isDarkMode ? artwork.dark : artwork.light} alt={t(preview.alt)} decoding="async" draggable={false} />
-                  : React.createElement(artwork, { label: t(preview.alt) }))}
+                {active && <img src={isDarkMode ? artwork.dark : artwork.light} alt={t(preview.alt)} decoding="async" draggable={false} />}
                 <figcaption aria-hidden="true">{t('updatePreviewLabel')}</figcaption>
               </figure>
               <h3>{t(title)}</h3>

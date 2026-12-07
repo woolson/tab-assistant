@@ -500,6 +500,7 @@ const QuickSearch = () => {
       onScroll={() => semantic.lock()} onMouseLeave={() => { mousePosition.current = undefined; }}>
       <div ref={resultsList} className="quick-search-results-list" hidden={listLoading || !results.length} role="presentation">
         <div ref={selection} className="quick-search-selection" hidden aria-hidden="true" />
+        <div className="quick-search-results-items" role="presentation">
         {!listLoading && results.map((item, i) => {
           const shortcut = visibleNumbers.indices.indexOf(i) + 1;
           const pageLabel = semantic.pageLabel(item);
@@ -529,6 +530,7 @@ const QuickSearch = () => {
             <span className="quick-search-enter" aria-hidden="true">↵</span>
           </button>;
         })}
+        </div>
       </div>
       {listLoading ? <SearchResultsSkeleton />
         : !results.length ? <div className="quick-search-empty"><Icon kind="search" /><h2>{t.empty}</h2><p>{t.emptyHint}</p></div> : null}

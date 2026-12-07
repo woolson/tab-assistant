@@ -10,6 +10,7 @@ const ALARM_NAME = 'TA_AUTO_CLOSE_IDLE_TABS'
 const CHECK_PERIOD_MINUTES = 1
 /** 仅自动关闭普通网页，浏览器内置页面（新标签页、设置页等）和扩展页面永不关闭 */
 const CLOSABLE_URL_PATTERN = /^(https?|file):/i
+const closingTabs = new Set<number>()
 
 /**
  * 串行处理访问记录与周期检查，避免并发覆盖最近访问时间。
@@ -90,11 +91,17 @@ function shouldSkipTab(tab: chrome.tabs.Tab, windowTabCount: number) {
  * 避免检查与关闭之间状态变化（如用户刚切换过去）导致误关正在查看的标签页。
  */
 async function closeTabIfStillInactive(tabId: number, locks: AutoCloseLocks) {
+  if (closingTabs.has(tabId)) return
   try {
     const tab = await chrome.tabs.get(tabId)
     if (tab.active || tab.highlighted || tab.pinned || tab.audible) return
     if (isTabLocked(tab, locks)) return
-    await chrome.tabs.remove(tabId)
+    // 浏览器可能长时间等待网页确认关闭，发出请求后即可释放锁。
+    const removal = chrome.tabs.remove(tabId)
+    closingTabs.add(tabId)
+    void removal
+      .catch(error => Logger.log('自动关闭标签页失败', tabId, error))
+      .finally(() => { closingTabs.delete(tabId) })
   } catch (error) {
     Logger.log('自动关闭标签页失败', tabId, error)
   }

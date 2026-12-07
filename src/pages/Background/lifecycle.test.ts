@@ -1374,6 +1374,42 @@ test('auto-close reads locks saved after the sweep chose its candidates', async 
   assert.deepEqual([...b.tabs.keys()], [1, 2])
 })
 
+test('a group can be locked while the browser is still closing an unrelated idle tab', { timeout: 8000 }, async t => {
+  const b = browser()
+  Object.assign(b.sync.TA_SETTING, { autoCloseEnabled: true, autoCloseMinutes: 1 })
+  b.groups.set(7, { id: 7, windowId: 1, title: 'Docs', color: 'blue' })
+  b.addTab(1, { active: true })
+  b.addTab(2, { url: 'https://example.com/closing' })
+  b.addTab(3, { url: 'https://example.com/protected', groupId: 7 })
+
+  const finishClose = deferred()
+  const removeTab = b.chrome.tabs.remove
+  let closeRequests = 0
+  b.chrome.tabs.remove = async tabId => {
+    if (tabId === 2) {
+      closeRequests++
+      await finishClose.promise
+    }
+    await removeTab(tabId)
+  }
+  const worker = startWorker(b)
+  t.after(() => { finishClose.resolve(); worker() })
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  b.local.TA_TAB_LAST_ACTIVE = { 2: Date.now() - 120_000, 3: Date.now() }
+  b.chrome.alarms.onAlarm.emit({ name: 'TA_AUTO_CLOSE_IDLE_TABS' })
+  await waitFor(() => closeRequests === 1)
+
+  const locking = worker.setAutoCloseLock('group', 7, true)
+  await waitFor(() => b.session[AUTO_CLOSE_LOCKS_KEY]?.group[7] === true)
+  await locking
+  await sweepIdleTabs(b)
+  assert.equal(closeRequests, 1)
+  assert.deepEqual([...b.tabs.keys()], [1, 2, 3])
+
+  finishClose.resolve()
+  await waitFor(() => !b.tabs.has(2))
+})
+
 test('auto-close locks survive replacement and group moves, and are cleaned up on manual close', async t => {
   const b = browser()
   Object.assign(b.sync.TA_SETTING, { autoCloseEnabled: true, autoCloseMinutes: 1 })

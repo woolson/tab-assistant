@@ -3,11 +3,11 @@
   "version": "1.9.0",
   "preparedAt": "2026-12-05",
   "store": "Chrome Web Store",
-  "releaseState": "prepared",
+  "releaseState": "submitted_for_review",
   "archive": "tab-assistant-1.9.0.zip",
-  "archiveBytes": 3756427,
-  "archiveFiles": 43,
-  "archiveSha256": "f5d93640abda8b9a117c3b48a57b75478fd25022021b68135c8b316400291265",
+  "archiveBytes": 3924919,
+  "archiveFiles": 47,
+  "archiveSha256": "ecc1147bb78f27752f8d14d492f8271350080319a8b2dc9c40837f64bebe529b",
   "tests": {
     "passed": 414,
     "failed": 0,
@@ -19,5 +19,13 @@
   },
   "storeListing": "tab-assistant-1.9.0-store-listing.json",
   "releaseNotes": "tab-assistant-1.9.0-notes.md",
-  "privacyPolicyUrl": "https://github.com/woolson/tab-assistant/blob/main/docs/PRIVACY.md"
+  "privacyPolicyUrl": "https://github.com/woolson/tab-assistant/blob/main/docs/PRIVACY.md",
+  "publisherId": "ea646584-1171-4312-b649-95334ee153cb",
+  "dashboardUrl": "https://chrome.google.com/webstore/devconsole/ea646584-1171-4312-b649-95334ee153cb/obdaljfdjocbdmpofhncldmfppjeemda/edit/status",
+  "submittedOn": "2026-12-05",
+  "reviewSubmissionAccepted": true,
+  "submissionStatus": "待审核",
+  "confirmation": "已将您的扩展程序提交送审",
+  "autoPublishAfterReview": true,
+  "currentlyPublishedVersion": "1.8.0"
 }

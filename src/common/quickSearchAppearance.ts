@@ -31,7 +31,7 @@ export function quickSearchGlassVariables(appearance: QuickSearchAppearance): Re
   } else if (appearance.quickSearchMaterial === 'liquid') {
     // The whole lens shares one tint so the backdrop flows through the rim into the center.
     const density = 1 - appearance.quickSearchTransparency / 100
-    opacity = (dark ? .63 : .56) + density * .10
+    opacity = (dark ? .63 : .48) + density * .10
     blur = 4 + Math.round(appearance.quickSearchBlur / 6)
   }
   return { '--qs-glass-opacity': opacity.toFixed(2), '--qs-glass-blur': `${blur}px`, '--qs-corner-radius': `${QUICK_SEARCH_CORNER_RADIUS}px` }

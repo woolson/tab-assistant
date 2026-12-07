@@ -68,7 +68,9 @@ export const Header: React.FC<HeaderProps> = ({
 
   const navigation = (
     <nav ref={navigationRef} className="popup-navigation" aria-label={t('appTitle')}>
-      <span ref={selectionRef} className="popup-navigation-selection" aria-hidden="true" hidden />
+      <span ref={selectionRef} className="popup-navigation-selection" aria-hidden="true" hidden>
+        {surface === 'popup' && <span key={activeKey} className="popup-navigation-selection-wash" />}
+      </span>
       {items.map(item => (
         <button
           key={item.key}

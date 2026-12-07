@@ -35,7 +35,7 @@ test('frosted presets follow the theme, ignore legacy controls and preserve the 
 
 test('Liquid Glass softens the backdrop with the same blur curve in both themes', () => {
   const appearance = quickSearchAppearance({ quickSearchMaterial: 'liquid', quickSearchTransparency: 63, quickSearchBlur: 32, theme: 'light' })
-  assert.deepEqual(quickSearchGlassVariables(appearance), { '--qs-glass-opacity': '0.60', '--qs-glass-blur': '9px', '--qs-corner-radius': '38px' })
+  assert.deepEqual(quickSearchGlassVariables(appearance), { '--qs-glass-opacity': '0.52', '--qs-glass-blur': '9px', '--qs-corner-radius': '38px' })
   assert.deepEqual(quickSearchGlassVariables({ ...appearance, theme: 'dark' }), { '--qs-glass-opacity': '0.67', '--qs-glass-blur': '9px', '--qs-corner-radius': '38px' })
   for (const theme of ['light', 'dark']) {
     const defaults = quickSearchAppearance({ quickSearchMaterial: 'liquid', theme })
