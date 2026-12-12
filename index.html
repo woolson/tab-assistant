@@ -296,7 +296,7 @@
     <div class="header-inner wrap">
       <a class="brand" href="#main"><span class="brand-mark" aria-hidden="true"></span>TabAssistant</a>
       <nav class="site-nav" aria-label="网站导航" data-i18n-label="site_navigation">
-        <a href="#updates" data-i18n="nav_updates">1.9.0 更新</a>
+        <a href="#updates" data-i18n="nav_updates">1.10.0 更新</a>
         <a href="#features" data-i18n="nav_features">功能</a>
         <a href="#privacy" data-i18n="nav_privacy">隐私</a>
         <a href="#faq" data-i18n="faq_title">常见问题</a>
@@ -397,102 +397,78 @@
 
     <section class="updates wrap" id="updates" aria-labelledby="updates-title">
       <div class="section-heading">
-        <div><p class="section-kicker" data-i18n="update_version">1.9.0 更新</p><h2 id="updates-title" data-i18n="updates_title">更容易认出你要找的页面</h2></div>
+        <div><p class="section-kicker" data-i18n="update_version">1.10.0 更新</p><h2 id="updates-title" data-i18n="updates_title">收藏夹与标签分组无缝联动</h2></div>
         <p data-i18n="updates_intro">升级后首次打开扩展即可浏览更新亮点，之后也能在「关于 → 本次更新亮点」重看。</p>
       </div>
       <div class="update-grid">
         <article class="update-card">
           <div class="update-art">
-            <svg class="update-illustration" viewBox="0 0 600 250" width="1200" height="500" role="img" aria-labelledby="art-titles-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
-              <title id="art-titles-title" data-i18n="dynamic_alt">两个同名工作台标签分别显示项目看板和成员管理</title>
-              <rect x="35" y="59" width="220" height="132" rx="16" fill="#f8faff" stroke="#d2dff3"/>
-              <rect x="345" y="40" width="220" height="170" rx="16" fill="#fff" fill-opacity=".9" stroke="#cad9f0"/>
-              <path d="M64 125h165m142 0h165" stroke="#d2dff3"/>
-              <g fill="#dde9fc">
-                <rect x="60" y="81" width="23" height="23" rx="6"/>
-                <rect x="60" y="146" width="23" height="23" rx="6"/>
-                <rect x="367" y="81" width="23" height="23" rx="6"/>
-                <rect x="367" y="146" width="23" height="23" rx="6"/>
-                <circle cx="300" cy="125" r="24"/>
-              </g>
+            <svg class="update-illustration" viewBox="0 0 600 250" width="1200" height="500" role="img" aria-labelledby="art-bm-rule-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
+              <title id="art-bm-rule-title" data-i18n="bm_rule_alt">从收藏夹文件夹树勾选文件夹，批量创建同名分组规则</title>
+              <rect x="35" y="42" width="220" height="166" rx="16" fill="#f8faff" stroke="#d2dff3"/>
+              <rect x="345" y="42" width="220" height="166" rx="16" fill="#fff" fill-opacity=".92" stroke="#cad9f0"/>
+              <rect x="56" y="72" width="178" height="44" rx="10" fill="#eef4ff"/>
+              <rect x="68" y="85" width="18" height="18" rx="5" fill="#2167f3"/>
+              <path d="m72.5 94 3 3 6-6.5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="96" y="100" font-size="16" font-weight="600" data-i18n="art_folder_fe">前端研发</text>
+              <rect x="56" y="126" width="178" height="44" rx="10" fill="#eef4ff"/>
+              <rect x="68" y="139" width="18" height="18" rx="5" fill="#2167f3"/>
+              <path d="m72.5 148 3 3 6-6.5" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <text x="96" y="154" font-size="16" font-weight="600" data-i18n="art_folder_ai">AI 工具箱</text>
+              <circle cx="300" cy="125" r="24" fill="#dde9fc"/>
               <path d="M289 125h21m-8-8 8 8-8 8" stroke="#446cba" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-              <text class="art-muted" x="96" y="99" font-size="17" data-i18n="art_workspace">工作台</text>
-              <text class="art-muted" x="96" y="164" font-size="17" data-i18n="art_workspace">工作台</text>
-              <text class="art-meta" x="367" y="65" font-size="12" data-i18n="dynamic_title">动态标题</text>
-              <text x="403" y="99" font-size="17" data-i18n="art_project">项目看板</text>
-              <text x="403" y="164" font-size="17" data-i18n="art_members">成员管理</text>
+              <rect x="364" y="72" width="182" height="44" rx="10" fill="#f4f8ff" stroke="#dce7f8"/>
+              <circle cx="381" cy="94" r="5" fill="#2167f3"/>
+              <text x="395" y="100" font-size="15" font-weight="600" data-i18n="art_folder_fe">前端研发</text>
+              <rect x="484" y="83" width="48" height="22" rx="11" fill="#fef4e6"/>
+              <text x="508" y="98" font-size="11" font-weight="600" text-anchor="middle" fill="#b4690e" data-i18n="art_bm_badge">收藏夹</text>
+              <rect x="364" y="126" width="182" height="44" rx="10" fill="#f4f8ff" stroke="#dce7f8"/>
+              <circle cx="381" cy="148" r="5" fill="#16b886"/>
+              <text x="395" y="154" font-size="15" font-weight="600" data-i18n="art_folder_ai">AI 工具箱</text>
+              <rect x="484" y="137" width="48" height="22" rx="11" fill="#fef4e6"/>
+              <text x="508" y="152" font-size="11" font-weight="600" text-anchor="middle" fill="#b4690e" data-i18n="art_bm_badge">收藏夹</text>
             </svg>
           </div>
           <div class="update-copy">
-            <h3 data-i18n="dynamic_title">动态标题</h3>
-            <p data-i18n="dynamic_content">按域名开启，从网页内容和符合条件的已授权 iframe 提取标签页标题。标题默认在本机缓存 24 小时，时长可调整。</p>
-            <p class="settings-path" data-i18n="dynamic_path">设置 → 动态标题</p>
+            <h3 data-i18n="bm_rule_title">从收藏夹导入自动分组</h3>
+            <p data-i18n="bm_rule_content">在「新建规则 → 收藏夹导入」中勾选文件夹，即可按文件夹名称批量创建分组规则。打开文件夹（含子文件夹）内的书签页面自动归入对应分组，书签增删实时生效。</p>
+            <p class="settings-path" data-i18n="bm_rule_path">分组 → 新建规则 → 收藏夹导入</p>
           </div>
         </article>
         <article class="update-card">
           <div class="update-art">
-            <svg class="update-illustration" viewBox="0 0 600 250" width="1200" height="500" role="img" aria-labelledby="art-liquid-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
-              <title id="art-liquid-title" data-i18n="liquid_alt">半透明的快捷搜索窗显示筛选分类和选中结果</title>
-              <path d="M0 227C93 152 95 10 219 32s105 159 240 149c64-5 97-55 141-79v148H0Z" fill="#bad5f8" opacity=".65"/>
-              <path d="M0 105c106-50 158-36 230 12 83 55 152 52 204-26C472 31 527 15 600 44v146H0Z" fill="#dbd5f5" opacity=".65"/>
-              <rect x="118" y="29" width="364" height="192" rx="27" fill="#fafafc" fill-opacity=".66" stroke="#c3d1e5"/>
-              <path d="M145 35H455" stroke="#fff" stroke-opacity=".84" stroke-linecap="round"/>
-              <circle cx="148" cy="61" r="6" fill="none" stroke="#4469b2" stroke-width="2"/>
-              <path d="m153 66 5 5" stroke="#4469b2" stroke-width="2" stroke-linecap="round"/>
-              <text x="169" y="66" font-size="17" data-i18n="sidebar_search">快捷搜索</text>
-              <path d="M119 85h362" stroke="#cad6e8"/>
-              <rect x="138" y="97" width="139" height="26" rx="13" fill="#adbdcf" fill-opacity=".55"/>
-              <rect x="140" y="99" width="47" height="22" rx="11" fill="#fff" fill-opacity=".92"/>
-              <path d="M151 110h24m25 0h22m15 0h26" stroke="#61718b" stroke-width="3" stroke-linecap="round"/>
-              <rect x="138" y="137" width="324" height="63" rx="14" fill="#fff" fill-opacity=".65" stroke="#ccd5e3"/>
-              <rect x="151" y="151" width="33" height="33" rx="9" fill="#e0e9f7"/>
-              <path d="M160 160h15v13h-15zm0 4h15" fill="none" stroke="#4469b2" stroke-width="1.5" stroke-linejoin="round"/>
-              <text x="198" y="163" font-size="15" font-weight="700" text-decoration="underline" data-i18n="art_project">项目看板</text>
-              <path d="M199 179h134" stroke="#8295b4" stroke-width="3" stroke-opacity=".7" stroke-linecap="round"/>
+            <svg class="update-illustration" viewBox="0 0 600 250" width="1200" height="500" role="img" aria-labelledby="art-bm-tab-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
+              <title id="art-bm-tab-title" data-i18n="bm_tab_alt">收藏夹面板支持置顶常用文件夹并一键打开全部书签建立同名标签组</title>
+              <rect x="35" y="34" width="224" height="182" rx="18" fill="#fff" stroke="#cad9f0"/>
+              <rect x="52" y="54" width="190" height="44" rx="12" fill="#eef4ff" stroke="#cfe0ff"/>
+              <rect x="65" y="68" width="18" height="15" rx="3" fill="#e09a36" opacity=".88"/>
+              <text x="92" y="82" font-size="15" font-weight="650" data-i18n="art_folder_fe">前端研发</text>
+              <rect x="184" y="65" width="22" height="22" rx="11" fill="#dfeaff"/>
+              <path d="M191 79l8-8m-5 0h5v5" stroke="#2167f3" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <circle cx="220" cy="76" r="11" fill="#dfeaff"/>
+              <circle cx="220" cy="76" r="4" fill="#2167f3"/>
+              <line x1="56" y1="114" x2="238" y2="114" stroke="#d5dfef" stroke-width="1.5"/>
+              <rect x="52" y="128" width="190" height="70" rx="12" fill="#f8faff" stroke="#e1e8f5"/>
+              <text x="68" y="152" font-size="13" font-weight="600" class="art-muted" data-i18n="art_bm_bar">书签栏</text>
+              <rect x="66" y="162" width="162" height="26" rx="7" fill="#eef4ff"/>
+              <text x="78" y="179" font-size="12">GitHub · Ant Design</text>
+              <circle cx="300" cy="125" r="24" fill="#dde9fc"/>
+              <path d="M289 125h21m-8-8 8 8-8 8" stroke="#446cba" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="341" y="42" width="224" height="166" rx="18" fill="#fff" stroke="#cad9f0"/>
+              <circle cx="364" cy="68" r="5" fill="#2167f3"/>
+              <text x="378" y="73" font-size="15" font-weight="700" data-i18n="art_folder_fe">前端研发</text>
+              <rect x="357" y="88" width="192" height="32" rx="8" fill="#e8f0ff"/>
+              <text x="372" y="109" font-size="13">GitHub</text>
+              <rect x="357" y="126" width="192" height="32" rx="8" fill="#f3f7ff"/>
+              <text x="372" y="147" font-size="13">Ant Design</text>
+              <rect x="357" y="164" width="192" height="32" rx="8" fill="#f3f7ff"/>
+              <text x="372" y="185" font-size="13">MDN Web Docs</text>
             </svg>
           </div>
           <div class="update-copy">
-            <h3 data-i18n="liquid_title">快捷搜索液态玻璃</h3>
-            <p data-i18n="liquid_content">柔化并折射网页背景。亮色与暗色都能使用，切换分类或键盘选择结果时有清晰的选中反馈。</p>
-            <p class="settings-path" data-i18n="liquid_path">设置 → 快捷搜索 → 搜索窗口外观</p>
-          </div>
-        </article>
-        <article class="update-card compact">
-          <div class="update-art">
-            <svg class="update-illustration" viewBox="0 0 1200 500" width="1200" height="500" role="img" aria-labelledby="art-index-title" focusable="false" xmlns="http://www.w3.org/2000/svg">
-              <title id="art-index-title" data-i18n="page_index_alt">两个同名工作台的标题右侧分别显示项目和财务摘要</title>
-              <defs>
-                <linearGradient id="art-index-surface" x2=".85" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e9eefb"/></linearGradient>
-                <linearGradient id="art-index-accent" x2="1" y2="1"><stop stop-color="#e7efff"/><stop offset="1" stop-color="#dce2fb"/></linearGradient>
-                <filter id="art-index-shadow" x="-20%" y="-20%" width="140%" height="155%"><feDropShadow dy="12" stdDeviation="10" flood-color="#50658d" flood-opacity=".14"/></filter>
-              </defs>
-
-              <ellipse cx="947" cy="390" rx="170" ry="43" fill="#dddaf6" opacity=".55"/>
-              <g filter="url(#art-index-shadow)">
-                <path d="M1004 108H1106C1127.84 108 1130 110.16 1130 132V298C1130 319.84 1127.84 322 1106 322H1004C982.16 322 980 319.84 980 298V132C980 110.16 982.16 108 1004 108Z" fill="#e8e2f7" stroke="#cdc8e6" stroke-width="2"/>
-                <path d="M1016 143H1035C1044.1 143 1045 143.9 1045 153V172C1045 181.1 1044.1 182 1035 182H1016C1006.9 182 1006 181.1 1006 172V153C1006 143.9 1006.9 143 1016 143Z" fill="#c7baec"/><path d="M1012 205H1096C1101.46 205 1102 205.54 1102 211V211C1102 216.46 1101.46 217 1096 217H1012C1006.54 217 1006 216.46 1006 211V211C1006 205.54 1006.54 205 1012 205Z" fill="#b6c4da"/><path d="M1012 231H1080C1085.46 231 1086 231.54 1086 237V237C1086 242.46 1085.46 243 1080 243H1012C1006.54 243 1006 242.46 1006 237V237C1006 231.54 1006.54 231 1012 231Z" fill="#b6c4da"/>
-                <path d="M939 177H1042C1063.84 177 1066 179.16 1066 201V359C1066 380.84 1063.84 383 1042 383H939C917.16 383 915 380.84 915 359V201C915 179.16 917.16 177 939 177Z" fill="url(#art-index-surface)" stroke="#ccd8ed" stroke-width="2"/>
-                <path d="M952 210H971C980.1 210 981 210.9 981 220V239C981 248.1 980.1 249 971 249H952C942.9 249 942 248.1 942 239V220C942 210.9 942.9 210 952 210Z" fill="#bde1d8"/><path d="M948 272H1031C1036.46 272 1037 272.54 1037 278V278C1037 283.46 1036.46 284 1031 284H948C942.54 284 942 283.46 942 278V278C942 272.54 942.54 272 948 272Z" fill="#b6c4da"/><path d="M948 298H1031C1036.46 298 1037 298.54 1037 304V304C1037 309.46 1036.46 310 1031 310H948C942.54 310 942 309.46 942 304V304C942 298.54 942.54 298 948 298Z" fill="#b6c4da"/><path d="M948 324H1002C1007.46 324 1008 324.54 1008 330V330C1008 335.46 1007.46 336 1002 336H948C942.54 336 942 335.46 942 330V330C942 324.54 942.54 324 948 324Z" fill="#b6c4da"/>
-              </g>
-              <g filter="url(#art-index-shadow)"><path d="M110 52H900C936.4 52 940 55.6 940 92V402C940 438.4 936.4 442 900 442H110C73.6 442 70 438.4 70 402V92C70 55.6 73.6 52 110 52Z" fill="url(#art-index-surface)" stroke="#ccd8ed" stroke-width="2"/></g>
-              <path d="M125 82H885C907.75 82 910 84.25 910 107V135C910 157.75 907.75 160 885 160H125C102.25 160 100 157.75 100 135V107C100 84.25 102.25 82 125 82Z" fill="#fbfcff" stroke="#c9d7f0" stroke-width="2.5"/>
-              <g transform="translate(126 100) scale(1.7916666666666667)" color="#5a82d3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/></g><path d="M212.5 114H455.5C463.235 114 464 114.765 464 122.5V122.5C464 130.235 463.235 131 455.5 131H212.5C204.765 131 204 130.235 204 122.5V122.5C204 114.765 204.765 114 212.5 114Z" fill="#a5b5cd"/>
-              <path d="M123 189H887C907.93 189 910 191.07 910 212V269C910 289.93 907.93 292 887 292H123C102.07 292 100 289.93 100 269V212C100 191.07 102.07 189 123 189Z" fill="url(#art-index-accent)"/>
-              <path d="M138 209H166C181.47 209 183 210.53 183 226V254C183 269.47 181.47 271 166 271H138C122.53 271 121 269.47 121 254V226C121 210.53 122.53 209 138 209Z" fill="#d3ebe5"/><g transform="translate(132 220) scale(1.6666666666666667)" color="#6fa5bd" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6Z M14 3v5h4M9 12h6M9 16h6"/></g>
-              <text x="212" y="235" font-size="40" data-i18n="console_title" >工作台</text>
-              <text x="414" y="234" font-size="34" data-i18n="art_index_projects" class="art-meta">项目 · 成员</text>
-              <path d="M218 255H476C481.46 255 482 255.54 482 261V261C482 266.46 481.46 267 476 267H218C212.54 267 212 266.46 212 261V261C212 255.54 212.54 255 218 255Z" fill="#b6c4da"/>
-              <path d="M138 326H166C181.47 326 183 327.53 183 343V371C183 386.47 181.47 388 166 388H138C122.53 388 121 386.47 121 371V343C121 327.53 122.53 326 138 326Z" fill="#e5def6"/><g transform="translate(132 337) scale(1.6666666666666667)" color="#9b85d4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6Z M14 3v5h4M9 12h6M9 16h6"/></g>
-              <text x="212" y="352" font-size="40" data-i18n="console_title" >工作台</text>
-              <text x="414" y="351" font-size="34" data-i18n="art_index_finance" class="art-meta">财务 · 权限</text>
-              <path d="M218 372H476C481.46 372 482 372.54 482 378V378C482 383.46 481.46 384 476 384H218C212.54 384 212 383.46 212 378V378C212 372.54 212.54 372 218 372Z" fill="#b6c4da"/>
-
-            </svg>
-          </div>
-          <div class="update-copy">
-            <h3 data-i18n="page_index_title">动态页面索引与摘要</h3>
-            <p data-i18n="page_index_content">开启语义搜索和网页内容索引并授权后，动态内容稳定时会更新本机摘要。快捷搜索在同名结果旁展示应用、模块等信息。</p>
-            <p class="settings-path" data-i18n="page_index_path">设置 → 快捷搜索 → 索引页面内容</p>
+            <h3 data-i18n="bm_tab_title">收藏夹面板、置顶与一键开组</h3>
+            <p data-i18n="bm_tab_content">主导航新增「收藏夹」页，树形浏览和搜索书签。支持置顶常用文件夹或书签到分割线上方，悬停文件夹即可一键打开当前层书签并建立同名标签组。</p>
+            <p class="settings-path" data-i18n="bm_tab_path">主导航 → 收藏夹</p>
           </div>
         </article>
       </div>
@@ -504,7 +480,7 @@
         <p data-i18n="features_intro">从打开一个页面到管理多个窗口，把常用操作留在手边。</p>
       </div>
       <div class="feature-grid">
-        <article class="feature"><span class="feature-icon" data-icon="rules" aria-hidden="true"></span><h3 data-i18n="core_rules_title">规则分组</h3><p data-i18n="core_rules_content">按域名、正则或组合条件归类。自定分组名称和颜色，拖拽调整规则优先级。</p></article>
+        <article class="feature"><span class="feature-icon" data-icon="rules" aria-hidden="true"></span><h3 data-i18n="core_rules_title">规则与收藏夹分组</h3><p data-i18n="core_rules_content">按域名、正则、组合条件或导入的收藏夹文件夹自动归类，自定分组名称和颜色，拖拽调整优先级。</p></article>
         <article class="feature"><span class="feature-icon" data-icon="search" aria-hidden="true"></span><h3 data-i18n="core_search_title">跨窗口快捷搜索</h3><p data-i18n="core_search_content">一起查找打开的标签页、收藏夹和历史记录，用键盘选择结果。也可调用浏览器默认搜索引擎。</p></article>
         <article class="feature"><span class="feature-icon" data-icon="batch" aria-hidden="true"></span><h3 data-i18n="core_manage_title">批量管理</h3><p data-i18n="core_manage_content">在弹窗或侧边栏展开和折叠分组，关闭选中的标签页，找回刚关闭的页面。各窗口保留自己的分组。</p></article>
         <article class="feature"><span class="feature-icon" data-icon="idle" aria-hidden="true"></span><h3 data-i18n="core_idle_title">闲置关闭与锁定</h3><p data-i18n="core_idle_content">按需开启自动关闭并设置闲置时长。重要标签页或整个分组可加锁保留。</p></article>
@@ -565,7 +541,7 @@
     const english = {
       page_title: 'TabAssistant · Bring your browser tabs back into order',
       meta_description: 'TabAssistant is an open-source tab manager for Chrome and Edge. Find pages with on-device semantic search, group tabs by rules, and manage your browser windows.',
-      skip: 'Skip to main content', site_navigation: 'Site navigation', nav_updates: '1.9.0 updates',
+      skip: 'Skip to main content', site_navigation: 'Site navigation', nav_updates: '1.10.0 updates',
       nav_features: 'Features', nav_privacy: 'Privacy', faq_title: 'FAQ', install_short: 'Install extension',
       hero_kicker: 'A tab manager for Chrome and Edge', hero_line_one: 'Bring your tabs', hero_line_two: 'back into order.',
       hero_description: 'Group tabs with your own rules. Find open pages, bookmarks, and history with one shortcut.',
@@ -580,20 +556,16 @@
       css_url: 'https://developer.mozilla.org/en-US/docs/Web/CSS/Guides/Grid_layout',
       css_title: 'CSS Grid Layout · MDN', chrome_title: 'Chrome extension documentation',
       demo_empty: 'No matches. Try “Console” or “CSS”.', demo_help: 'Example data · ↑ ↓ select · Enter opens', sample_action: 'Try “find team members”',
-      update_version: 'Version 1.9.0', updates_title: 'Know which page you’re looking for', updates_intro: 'The update guide opens when you first open the extension after upgrading. Find it again under About → What’s new.',
-      dynamic_title: 'Dynamic tab titles', dynamic_alt: 'Two tabs named Workspace gain the titles Project board and Team members',
-      dynamic_content: 'Enable it for a domain to derive tab titles from page content, including eligible authorized iframes. Titles are cached on this device for 24 hours by default, and the duration is adjustable.',
-      dynamic_path: 'Settings → Dynamic titles',
-      liquid_title: 'Liquid Glass for Quick Search', liquid_alt: 'The translucent Quick Search panel shows filters and a selected result',
-      liquid_content: 'Soften and refract the page behind the panel in light and dark themes. Selected filters and results stand out as you move through them.',
-      liquid_path: 'Settings → Quick Search → Search appearance',
-      art_workspace: 'Workspace', art_project: 'Project board', art_members: 'Team members', sidebar_search: 'Quick Search',
-      art_index_projects: 'Projects · Members', art_index_finance: 'Finance · Access',
-      page_index_alt: 'Matching Console titles appear next to separate project and finance summaries', page_index_title: 'Index dynamic pages',
-      page_index_content: 'Enable on-device semantic search and page indexing, then grant access. Summaries update locally after the content settles. Quick Search shows details such as the app and section beside matching titles.',
-      page_index_path: 'Settings → Quick Search → Index page content',
+      update_version: 'Version 1.10.0', updates_title: 'Connect your bookmarks and tab groups', updates_intro: 'The update guide opens when you first open the extension after upgrading. Find it again under About → What’s new.',
+      bm_rule_title: 'Create grouping rules from bookmark folders', bm_rule_alt: 'Selected folders from the bookmark tree become grouping rules with matching names',
+      bm_rule_content: 'Under Groups → New rule → Import from bookmarks, select folders to batch-create grouping rules named after each folder. Matching pages (including subfolders) join automatically as bookmarks change.',
+      bm_rule_path: 'Groups → New rule → Import from bookmarks',
+      bm_tab_title: 'Bookmarks tab, pinning, and one-click groups', bm_tab_alt: 'The Bookmarks tab shows pinned folders above a divider with hover actions to open all tabs as a named group',
+      bm_tab_content: 'Browse and search your bookmark tree in the dedicated Bookmarks tab. Pin favorite folders or bookmarks above the divider, or hover a folder to open its direct bookmarks in a named tab group.',
+      bm_tab_path: 'Main navigation → Bookmarks',
+      art_folder_fe: 'Frontend', art_folder_ai: 'AI Tools', art_bm_badge: 'Bookmark', art_bm_bar: 'Bookmarks Bar',
       features_title: 'Find and organize your tabs', features_intro: 'Keep familiar controls handy, whether you have one page or several windows open.',
-      core_rules_title: 'Rule-based grouping', core_rules_content: 'Match domains, regular expressions, or combined conditions. Set names and colors, and drag to reorder rules.',
+      core_rules_title: 'Rules & bookmark grouping', core_rules_content: 'Match domains, regular expressions, combined conditions, or imported bookmark folders. Set names and colors, and drag to reorder rules.',
       core_search_title: 'Quick Search across windows', core_search_content: 'Search open tabs, bookmarks, and history together. Pick results with the keyboard or use your default web search engine.',
       core_manage_title: 'Batch tab management', core_manage_content: 'Expand and collapse groups, close selected tabs, and reopen recently closed pages from the popup or side panel. Each window keeps its own groups.',
       core_idle_title: 'Idle cleanup and locks', core_idle_content: 'Turn on auto-close and set an idle time. Lock important tabs or entire groups to keep them open.',
