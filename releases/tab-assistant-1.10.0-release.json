@@ -3,7 +3,7 @@
   "version": "1.10.0",
   "preparedAt": "2026-12-13",
   "store": "Chrome Web Store",
-  "releaseState": "prepared",
+  "releaseState": "submitted_for_review",
   "archive": "tab-assistant-1.10.0.zip",
   "archiveBytes": 3829804,
   "archiveFiles": 47,
@@ -19,7 +19,22 @@
   "storeListing": "tab-assistant-1.10.0-store-listing.json",
   "releaseNotes": "tab-assistant-1.10.0-notes.md",
   "privacyPolicyUrl": "https://github.com/woolson/tab-assistant/blob/main/docs/PRIVACY.md",
+  "ghPagesCommit": "c4d297f971e120d9d864c0ea539c98f69157a991",
   "publisherId": "ea646584-1171-4312-b649-95334ee153cb",
   "dashboardUrl": "https://chrome.google.com/webstore/devconsole/ea646584-1171-4312-b649-95334ee153cb/obdaljfdjocbdmpofhncldmfppjeemda/edit/status",
-  "currentlyPublishedVersion": "1.9.0"
+  "submittedOn": "2026-12-13",
+  "recordedAt": "2026-12-13T00:50:00+08:00",
+  "reviewSubmissionAccepted": true,
+  "submissionStatus": "待审核",
+  "statusReadback": "该草稿尚待审核。",
+  "autoPublishAfterReview": true,
+  "currentlyPublishedVersion": "1.9.0",
+  "uploadedVersionVerified": "1.10.0",
+  "storeListingVerified": {
+    "zhCN": true,
+    "en": true,
+    "website": true
+  },
+  "privacyDisclosureVerified": true,
+  "reviewerNotesSaved": true
 }
