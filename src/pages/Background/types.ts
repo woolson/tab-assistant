@@ -1,6 +1,6 @@
 import type { AiApiConfig } from "../../common/aiApi"
 import type { QuickSearchMaterial } from '../../common/quickSearchAppearance'
-import type { GroupingConditions } from '../../common/groupingRules'
+import type { BookmarkUrlMatchSet, GroupingConditions } from '../../common/groupingRules'
 export type GroupColorEnum = chrome.tabGroups.ColorEnum
 export type Language = 'zh-CN' | 'en-US'
 export type ThemeMode = 'system' | 'light' | 'dark'
@@ -25,9 +25,15 @@ interface RuleInfo {
   sortIndex: number
 }
 
+export interface BookmarkRuleConfig {
+  bookmarkFolderId: string
+  bookmarkFolderTitle?: string
+}
+
 export type RuleItem = RuleInfo & (
   | { matchType: MatchTypeEnum.Domain | MatchTypeEnum.RegExp; matchContent: string }
   | { matchType: MatchTypeEnum.Condition } & GroupingConditions
+  | { matchType: MatchTypeEnum.Bookmark } & BookmarkRuleConfig
 )
 
 export interface NameMap {
@@ -42,6 +48,8 @@ export enum MatchTypeEnum {
   RegExp = 1,
   /** 条件匹配 */
   Condition = 2,
+  /** 收藏夹文件夹匹配 */
+  Bookmark = 3,
 }
 
 /** 标签分组 */
@@ -54,6 +62,8 @@ export interface TabAssistantConfig {
   aiApi?: AiApiConfig
   /** 分组规则 */
   rules: RuleItem[]
+  /** 收藏夹文件夹 URL 索引 */
+  bookmarkFolders?: ReadonlyMap<string, BookmarkUrlMatchSet>
   /** 给域名设置别名 */
   domainMap?: NameMap
   /** 设置 */

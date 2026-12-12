@@ -3,6 +3,7 @@ import {
   Button,
   ConfigProvider,
   Drawer,
+  Dropdown,
   Form,
   Input,
   message,
@@ -13,12 +14,15 @@ import {
   Space,
   Switch,
   Tooltip,
+  TreeSelect,
 } from 'antd';
 import type { ThemeConfig } from 'antd';
 import { useForm } from 'antd/lib/form/Form';
 import { v4 as uuid } from 'uuid';
 import {
   AppstoreOutlined,
+  DownOutlined,
+  FolderOutlined,
   RobotOutlined,
   DeleteOutlined,
   EditOutlined,
@@ -43,9 +47,16 @@ import PageHeader from '../PageHeader';
 import AiSettings from './AiSettings';
 import AiRegroupAllButton from './AiRegroupAllButton';
 import ConditionFields, { defaultGroupingCondition, describeGroupingCondition } from './ConditionFields';
+import BookmarkImportDrawer from './BookmarkImportDrawer';
 import SavedTabGroupRules from './SavedTabGroupRules';
 import './style.less';
 import { reloadConfig } from '@/common';
+import {
+  createDemoBookmarkTree,
+  extractBookmarkFolderTree,
+  indexBookmarkFolders,
+  type BookmarkFolderNode,
+} from '@/common/bookmarks';
 import { StorageKeyEnum } from '@/common/const';
 import { FEATURE_FLAGS } from '@/common/features';
 import { isGroupingRuleEnabled, isGroupingTitle, orderGroupingRules, readGroupingConditions, type GroupingConditions } from '@/common/groupingRules';
@@ -53,11 +64,15 @@ import { MatchTypeEnum, RuleItem } from '@/pages/Background/types';
 import { useI18n } from '@/common/i18n';
 
 const COLOR_KEYS = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan'] as const;
+const IMPORT_COLOR_CYCLE: Array<typeof COLOR_KEYS[number]> = [
+  'blue', 'green', 'cyan', 'purple', 'yellow', 'pink', 'red', 'grey',
+];
 
 const MATCH_MODES = {
   [MatchTypeEnum.Domain]: { className: 'domain', label: 'domain' },
   [MatchTypeEnum.RegExp]: { className: 'regexp', label: 'regExp' },
   [MatchTypeEnum.Condition]: { className: 'condition', label: 'groupingConditionMatch' },
+  [MatchTypeEnum.Bookmark]: { className: 'bookmark', label: 'bookmarkFolder' },
 } as const;
 
 interface RuleEditorValues extends GroupingConditions {
@@ -65,6 +80,7 @@ interface RuleEditorValues extends GroupingConditions {
   groupColor: RuleItem['groupColor'];
   matchType: MatchTypeEnum;
   matchContent: string;
+  bookmarkFolderId?: string;
 }
 
 const DARK_RULE_EDITOR_THEME: ThemeConfig = {
@@ -176,11 +192,13 @@ const DragHandle: React.FC = () => {
 
 const SortableRuleRow: React.FC<{
   rule: RuleItem;
+  folderMap: ReadonlyMap<string, BookmarkFolderNode>;
+  bookmarksLoaded: boolean;
   updatingEnabled: boolean;
   onToggle: (ruleId: string, enabled: boolean) => void;
   onEdit: (rule: RuleItem) => void;
   onDelete: (ruleId: string) => void;
-}> = ({ rule, updatingEnabled, onToggle, onEdit, onDelete }) => {
+}> = ({ rule, folderMap, bookmarksLoaded, updatingEnabled, onToggle, onEdit, onDelete }) => {
   const { t } = useI18n();
   const {
     attributes,
@@ -213,6 +231,17 @@ const SortableRuleRow: React.FC<{
     ? t('groupingConditionSingle')
     : t('groupingConditionCount', { count: conditions.length });
   const conditionDetails = conditions.map(condition => describeGroupingCondition(condition, t)).filter(Boolean);
+  const bookmarkFolder = rule.matchType === MatchTypeEnum.Bookmark
+    ? folderMap.get(rule.bookmarkFolderId)
+    : undefined;
+  const bookmarkMissing = rule.matchType === MatchTypeEnum.Bookmark && bookmarksLoaded && !bookmarkFolder;
+  const bookmarkMatchLabel = rule.matchType === MatchTypeEnum.Bookmark
+    ? (bookmarkFolder
+      ? bookmarkFolder.path
+      : bookmarkMissing
+        ? t('bookmarkFolderMissing', { name: rule.bookmarkFolderTitle || rule.bookmarkFolderId })
+        : (rule.bookmarkFolderTitle || rule.bookmarkFolderId))
+    : '';
 
   return (
     <RowContext.Provider value={contextValue}>
@@ -228,6 +257,13 @@ const SortableRuleRow: React.FC<{
         {rule.matchType === MatchTypeEnum.Condition ? (
           <span className="rule-match rule-match-condition" title={[conditionMode, ...conditionDetails].join('\n')}>
             {conditionMode} · {conditionCount}
+          </span>
+        ) : rule.matchType === MatchTypeEnum.Bookmark ? (
+          <span
+            className={`rule-match rule-match-bookmark${bookmarkMissing ? ' is-missing' : ''}`}
+            title={bookmarkMatchLabel}
+          >
+            {bookmarkMatchLabel}
           </span>
         ) : (
           <code className="rule-match" title={rule.matchContent}>{rule.matchContent}</code>
@@ -268,6 +304,10 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
   const [dataSource, setDataSource] = useState<RuleItem[]>([]);
   const [updatingRuleIds, setUpdatingRuleIds] = useState<string[]>([]);
   const [editData, setEditData] = useState<RuleItem | null>();
+  const [bookmarkImportOpen, setBookmarkImportOpen] = useState(false);
+  const [importingBookmarks, setImportingBookmarks] = useState(false);
+  const [bookmarkFolders, setBookmarkFolders] = useState<BookmarkFolderNode[]>([]);
+  const [bookmarksLoaded, setBookmarksLoaded] = useState(false);
   const [form] = useForm<RuleEditorValues>();
   const matchType = Form.useWatch('matchType', { form, preserve: true });
   const [savingRule, setSavingRule] = useState(false);
@@ -288,6 +328,47 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
     })),
     [t],
   );
+
+  const folderMap = useMemo(() => indexBookmarkFolders(bookmarkFolders), [bookmarkFolders]);
+
+  const existingBookmarkFolderIds = useMemo(() => {
+    const ids = new Set<string>();
+    dataSource.forEach(rule => {
+      if (rule.matchType === MatchTypeEnum.Bookmark && rule.bookmarkFolderId) {
+        ids.add(rule.bookmarkFolderId);
+      }
+    });
+    return ids;
+  }, [dataSource]);
+
+  const folderTreeSelectData = useMemo(() => {
+    type FolderSelectOption = {
+      value: string;
+      title: string;
+      label: string;
+      children?: FolderSelectOption[];
+    };
+    const buildOption = (node: BookmarkFolderNode): FolderSelectOption => ({
+      value: node.id,
+      title: node.title,
+      label: node.path,
+      children: node.children.length ? node.children.map(buildOption) : undefined,
+    });
+    return bookmarkFolders.map(buildOption);
+  }, [bookmarkFolders]);
+
+  const reloadBookmarkFolders = useCallback(async () => {
+    try {
+      const rawTree = typeof chrome !== 'undefined' && chrome.bookmarks?.getTree
+        ? await chrome.bookmarks.getTree()
+        : createDemoBookmarkTree();
+      setBookmarkFolders(extractBookmarkFolderTree(rawTree, t('unnamedFolder')));
+    } catch {
+      setBookmarkFolders([]);
+    } finally {
+      setBookmarksLoaded(true);
+    }
+  }, [t]);
 
   const notifyRuleUpdate = useCallback(() => {
     if (typeof chrome !== 'undefined' && Boolean(chrome.runtime?.id)) {
@@ -351,7 +432,10 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
       groupTitle: rule?.groupTitle || rule?.name,
       matchType: rule?.matchType ?? MatchTypeEnum.Domain,
       groupColor: rule?.groupColor ?? 'blue',
-      matchContent: rule && rule.matchType !== MatchTypeEnum.Condition ? rule.matchContent : undefined,
+      matchContent: rule && (rule.matchType === MatchTypeEnum.Domain || rule.matchType === MatchTypeEnum.RegExp)
+        ? rule.matchContent
+        : undefined,
+      bookmarkFolderId: rule?.matchType === MatchTypeEnum.Bookmark ? rule.bookmarkFolderId : undefined,
       conditionMode: rule?.matchType === MatchTypeEnum.Condition && rule.conditionMode === 'any' ? 'any' : 'all',
       conditions: Array.isArray(savedConditions) && savedConditions.length
         ? savedConditions.map(condition => ({ ...condition }))
@@ -415,6 +499,17 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
           const conditionSettings = readGroupingConditions(values.conditionMode, values.conditions);
           if ('error' in conditionSettings) return;
           nextRule = { ...base, matchType: values.matchType, ...conditionSettings };
+        } else if (values.matchType === MatchTypeEnum.Bookmark) {
+          const folderId = values.bookmarkFolderId?.trim();
+          if (!folderId) return;
+          const selectedFolder = folderMap.get(folderId);
+          const previousTitle = existing?.matchType === MatchTypeEnum.Bookmark ? existing.bookmarkFolderTitle : undefined;
+          nextRule = {
+            ...base,
+            matchType: MatchTypeEnum.Bookmark,
+            bookmarkFolderId: folderId,
+            bookmarkFolderTitle: selectedFolder?.path || previousTitle || groupTitle,
+          };
         } else {
           nextRule = { ...base, matchType: values.matchType, matchContent: values.matchContent };
         }
@@ -425,6 +520,70 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
       setSavingRule(false);
     }
   };
+
+  const handleImportBookmarkFolders = useCallback(async (selectedFolders: BookmarkFolderNode[]) => {
+    if (!selectedFolders.length || importingBookmarks) return;
+    setImportingBookmarks(true);
+    try {
+      let importedCount = 0;
+      const saved = await persistRules(rules => {
+        const existingIds = new Set(
+          rules
+            .filter((rule): rule is Extract<RuleItem, { matchType: MatchTypeEnum.Bookmark }> => rule.matchType === MatchTypeEnum.Bookmark)
+            .map(rule => rule.bookmarkFolderId),
+        );
+        const foldersToCreate = selectedFolders.filter(folder => !existingIds.has(folder.id));
+        if (!foldersToCreate.length) return undefined;
+        importedCount = foldersToCreate.length;
+        const lastPriority = rules.length ? Math.min(0, rules[rules.length - 1].priority ?? 0) : 0;
+        const createdRules: RuleItem[] = foldersToCreate.map((folder, index) => {
+          const candidateTitle = folder.title.trim();
+          const groupTitle = candidateTitle && isGroupingTitle(candidateTitle)
+            ? candidateTitle
+            : t('unnamedFolder');
+          return {
+            ruleId: uuid(),
+            name: groupTitle,
+            groupTitle,
+            groupColor: IMPORT_COLOR_CYCLE[(rules.length + index) % IMPORT_COLOR_CYCLE.length],
+            sortIndex: rules.length + index,
+            priority: lastPriority - index,
+            enabled: true,
+            matchType: MatchTypeEnum.Bookmark,
+            bookmarkFolderId: folder.id,
+            bookmarkFolderTitle: folder.path,
+          };
+        });
+        return [...rules, ...createdRules];
+      });
+      if (saved) {
+        setBookmarkImportOpen(false);
+        if (importedCount > 0) {
+          message.success(t('bookmarkImportSuccess', { count: importedCount }));
+        }
+      }
+    } finally {
+      setImportingBookmarks(false);
+    }
+  }, [importingBookmarks, persistRules, t]);
+
+  useEffect(() => {
+    void reloadBookmarkFolders();
+    if (typeof chrome === 'undefined' || !chrome.bookmarks) return;
+    const events = [
+      chrome.bookmarks.onCreated,
+      chrome.bookmarks.onRemoved,
+      chrome.bookmarks.onChanged,
+      chrome.bookmarks.onMoved,
+      chrome.bookmarks.onChildrenReordered,
+      chrome.bookmarks.onImportEnded,
+    ].filter(Boolean);
+    const refresh = () => { void reloadBookmarkFolders(); };
+    events.forEach(event => event.addListener(refresh));
+    return () => {
+      events.forEach(event => event.removeListener(refresh));
+    };
+  }, [reloadBookmarkFolders]);
 
   useEffect(() => {
     void reloadRules();
@@ -482,9 +641,33 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
       }}>
         {t('refreshRules')}
       </Button>
-      <Button type="primary" icon={<PlusOutlined />} onClick={() => openEditor()}>
-        {t('newRule')}
-      </Button>
+      <Dropdown
+        trigger={['click']}
+        placement="bottomRight"
+        menu={{
+          items: [
+            {
+              key: 'manual',
+              icon: <EditOutlined />,
+              label: t('createRuleManual'),
+            },
+            {
+              key: 'bookmark',
+              icon: <FolderOutlined />,
+              label: t('createRuleBookmarkImport'),
+            },
+          ],
+          onClick: ({ key }) => {
+            if (key === 'bookmark') setBookmarkImportOpen(true);
+            else openEditor();
+          },
+        }}
+      >
+        <Button type="primary" icon={<PlusOutlined />} className="new-rule-dropdown-trigger">
+          <span>{t('newRule')}</span>
+          <DownOutlined className="new-rule-dropdown-caret" />
+        </Button>
+      </Dropdown>
     </>
   );
 
@@ -544,6 +727,8 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
                   <SortableRuleRow
                     key={rule.ruleId}
                     rule={rule}
+                    folderMap={folderMap}
+                    bookmarksLoaded={bookmarksLoaded}
                     updatingEnabled={updatingRuleIds.includes(rule.ruleId)}
                     onToggle={handleToggle}
                     onEdit={openEditor}
@@ -613,19 +798,47 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
               <Select options={colorOptions} placeholder={t('groupColorPlaceholder')} />
             </Form.Item>
 
-            <Form.Item
-              label={t('matchMode')}
-              name="matchType"
-              rules={[{ required: true, message: t('matchModeRequired') }]}
-            >
-              <Radio.Group className="rule-match-mode" optionType="button" buttonStyle="outline">
-                <Radio.Button value={MatchTypeEnum.Domain}>{t('matchByDomain')}</Radio.Button>
-                <Radio.Button value={MatchTypeEnum.RegExp}>{t('regExp')}</Radio.Button>
-                <Radio.Button value={MatchTypeEnum.Condition}>{t('groupingConditionMatch')}</Radio.Button>
-              </Radio.Group>
-            </Form.Item>
+            {editData?.matchType === MatchTypeEnum.Bookmark ? (
+              <Form.Item name="matchType" hidden>
+                <Input />
+              </Form.Item>
+            ) : (
+              <Form.Item
+                label={t('matchMode')}
+                name="matchType"
+                rules={[{ required: true, message: t('matchModeRequired') }]}
+              >
+                <Radio.Group className="rule-match-mode" optionType="button" buttonStyle="outline">
+                  <Radio.Button value={MatchTypeEnum.Domain}>{t('matchByDomain')}</Radio.Button>
+                  <Radio.Button value={MatchTypeEnum.RegExp}>{t('regExp')}</Radio.Button>
+                  <Radio.Button value={MatchTypeEnum.Condition}>{t('groupingConditionMatch')}</Radio.Button>
+                </Radio.Group>
+              </Form.Item>
+            )}
 
-            {matchType === MatchTypeEnum.Condition ? <ConditionFields /> : <Form.Item
+            {matchType === MatchTypeEnum.Bookmark ? (
+              <Form.Item
+                className="rule-content-item"
+                label={t('bookmarkFolderLabel')}
+                name="bookmarkFolderId"
+                rules={[{ required: true, message: t('bookmarkFolderRequired') }]}
+                extra={t('bookmarkRuleMatchTip')}
+              >
+                <TreeSelect
+                  showSearch
+                  treeDefaultExpandAll
+                  treeNodeFilterProp="label"
+                  placeholder={t('bookmarkFolderPlaceholder')}
+                  treeData={folderTreeSelectData}
+                  onChange={value => {
+                    const selected = folderMap.get(String(value));
+                    if (selected && !form.getFieldValue('groupTitle')?.trim()) {
+                      form.setFieldsValue({ groupTitle: selected.title });
+                    }
+                  }}
+                />
+              </Form.Item>
+            ) : matchType === MatchTypeEnum.Condition ? <ConditionFields /> : <Form.Item
               className="rule-content-item"
               label={(
                 <span className="rule-content-label">
@@ -655,6 +868,15 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
             </Form.Item>}
           </Form>
         </Drawer>
+
+        <BookmarkImportDrawer
+          open={bookmarkImportOpen}
+          saving={importingBookmarks}
+          folders={bookmarkFolders}
+          existingFolderIds={existingBookmarkFolderIds}
+          onCancel={() => setBookmarkImportOpen(false)}
+          onImport={handleImportBookmarkFolders}
+        />
       </ConfigProvider>
     </section>
   );

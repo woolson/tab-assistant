@@ -29,9 +29,78 @@ type ConditionError = { error: { field: string; code: 'format' | 'regexp' | 'dom
 
 export const groupingOperatorNeedsValue = (operator: GroupingOperator) => operator !== 'exists' && operator !== 'notExists'
 export const isGroupingRuleEnabled = (rule: RuleItem) => rule.enabled !== false
+export const hasBookmarkGroupingRules = (rules: RuleItem[]) => rules.some(rule => isGroupingRuleEnabled(rule) && rule.matchType === MatchTypeEnum.Bookmark)
 export const ruleUsesTabTitle = (rule: RuleItem | undefined) => rule?.matchType === MatchTypeEnum.Condition && Array.isArray(rule.conditions) && rule.conditions.some(condition => condition?.field === 'title')
 export const orderGroupingRules = (rules: RuleItem[]) => [...rules].sort((left, right) => (right.priority ?? 0) - (left.priority ?? 0))
 export const isGroupingTitle = (title: string) => !['__proto__', 'constructor', 'prototype'].includes(title)
+
+export interface BookmarkUrlMatchSet {
+  exactUrls: Set<string>
+  pageUrls: Set<string>
+}
+
+const SCHEMELESS_HOST_PATTERN = /^(?:localhost|(?:[a-zA-Z0-9-]+\.)+[a-zA-Z0-9-]+|\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-fA-F:]+\])(?::\d+)?(?:[/?#]|$)/
+
+export function parseBookmarkMatchUrl(rawUrl: string): URL | undefined {
+  const trimmed = typeof rawUrl === 'string' ? rawUrl.trim() : ''
+  if (!trimmed || /\s/.test(trimmed)) return undefined
+  try {
+    if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(trimmed)) {
+      const address = new URL(trimmed)
+      if (!['http:', 'https:', 'file:', 'chrome:', 'edge:', 'about:'].includes(address.protocol)) return undefined
+      if ((address.protocol === 'http:' || address.protocol === 'https:') && !address.hostname) return undefined
+      return address
+    }
+    if (trimmed.startsWith('//')) {
+      const address = new URL(`https:${trimmed}`)
+      return address.hostname ? address : undefined
+    }
+    if (SCHEMELESS_HOST_PATTERN.test(trimmed)) {
+      const address = new URL(`https://${trimmed}`)
+      return address.hostname ? address : undefined
+    }
+    return undefined
+  } catch {
+    return undefined
+  }
+}
+
+function stripHttpScheme(href: string, protocol: string): string {
+  if (protocol === 'http:' || protocol === 'https:') {
+    return href.replace(/^https?:\/\//i, '')
+  }
+  return href
+}
+
+export function normalizeBookmarkExactUrl(address: URL): string {
+  return stripHttpScheme(address.href, address.protocol)
+}
+
+export function normalizeBookmarkPageUrl(address: URL): string {
+  const baseHref = stripHttpScheme(address.href, address.protocol)
+  const hashIndex = baseHref.indexOf('#')
+  const withoutHash = hashIndex >= 0 ? baseHref.slice(0, hashIndex) : baseHref
+  if (!address.search && address.pathname.length > 1 && withoutHash.endsWith('/')) {
+    return withoutHash.slice(0, -1)
+  }
+  return withoutHash
+}
+
+export function addBookmarkUrlToMatchSet(target: BookmarkUrlMatchSet, rawUrl: string): boolean {
+  const address = parseBookmarkMatchUrl(rawUrl)
+  if (!address) return false
+  target.exactUrls.add(normalizeBookmarkExactUrl(address))
+  if (!address.hash) {
+    target.pageUrls.add(normalizeBookmarkPageUrl(address))
+  }
+  return true
+}
+
+export function matchesBookmarkUrlSet(set: BookmarkUrlMatchSet | undefined, address: URL): boolean {
+  if (!set) return false
+  if (set.exactUrls.has(normalizeBookmarkExactUrl(address))) return true
+  return set.pageUrls.has(normalizeBookmarkPageUrl(address))
+}
 
 const nonEmpty = (value: unknown): value is string => typeof value === 'string' && Boolean(value.trim())
 const usesCaseInsensitiveText = (field: GroupingField) => field === 'domain' || field === 'title'
@@ -115,7 +184,10 @@ function compileCondition({ field, operator, parameter, value = '' }: GroupingCo
 }
 
 /** Compile once per settings load and retain the original priority and legacy comparisons. */
-export function createGroupingRuleMatcher(rules: RuleItem[]) {
+export function createGroupingRuleMatcher(
+  rules: RuleItem[],
+  bookmarkFolders?: ReadonlyMap<string, BookmarkUrlMatchSet>,
+) {
   const compiled: Array<{ rule: RuleItem; matches: (page: GroupingPage) => boolean }> = []
   for (const rule of orderGroupingRules(rules.filter(isGroupingRuleEnabled))) {
     if (rule.matchType === MatchTypeEnum.Domain) {
@@ -132,6 +204,11 @@ export function createGroupingRuleMatcher(rules: RuleItem[]) {
       compiled.push({ rule, matches: result.conditionMode === 'any'
         ? page => predicates.some(test => test(page))
         : page => predicates.every(test => test(page)) })
+    } else if (rule.matchType === MatchTypeEnum.Bookmark) {
+      const folderId = typeof rule.bookmarkFolderId === 'string' ? rule.bookmarkFolderId.trim() : ''
+      if (!folderId) continue
+      const urlSet = bookmarkFolders?.get(folderId)
+      compiled.push({ rule, matches: ({ address }) => matchesBookmarkUrlSet(urlSet, address) })
     }
   }
   return (url: string, address: URL, title?: string) => {

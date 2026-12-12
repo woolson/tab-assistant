@@ -1,0 +1,25 @@
+{
+  "extensionId": "obdaljfdjocbdmpofhncldmfppjeemda",
+  "version": "1.10.0",
+  "preparedAt": "2026-12-13",
+  "store": "Chrome Web Store",
+  "releaseState": "prepared",
+  "archive": "tab-assistant-1.10.0.zip",
+  "archiveBytes": 3829804,
+  "archiveFiles": 47,
+  "archiveSha256": "b016005d14beb6c4a80b2efc31a068c9c5ffb0a615ce92b62f7f5c2c11154c01",
+  "tests": {
+    "passed": 424,
+    "failed": 0,
+    "typecheck": "passed",
+    "productionBuild": "passed",
+    "zipIntegrity": "passed",
+    "localeValidation": "passed"
+  },
+  "storeListing": "tab-assistant-1.10.0-store-listing.json",
+  "releaseNotes": "tab-assistant-1.10.0-notes.md",
+  "privacyPolicyUrl": "https://github.com/woolson/tab-assistant/blob/main/docs/PRIVACY.md",
+  "publisherId": "ea646584-1171-4312-b649-95334ee153cb",
+  "dashboardUrl": "https://chrome.google.com/webstore/devconsole/ea646584-1171-4312-b649-95334ee153cb/obdaljfdjocbdmpofhncldmfppjeemda/edit/status",
+  "currentlyPublishedVersion": "1.9.0"
+}

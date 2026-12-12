@@ -65,6 +65,18 @@ export function parseSettingsBackup(source: string): SettingsBackup {
         }
         return { ...base, matchType, ...conditions }
       }
+      if (matchType === MatchTypeEnum.Bookmark) {
+        if (!text(rule.bookmarkFolderId)) return invalid(`${path}.bookmarkFolderId`)
+        if (own(rule, 'bookmarkFolderTitle') && rule.bookmarkFolderTitle !== undefined && typeof rule.bookmarkFolderTitle !== 'string') {
+          return invalid(`${path}.bookmarkFolderTitle`)
+        }
+        return {
+          ...base,
+          matchType,
+          bookmarkFolderId: rule.bookmarkFolderId.trim(),
+          ...(text(rule.bookmarkFolderTitle) ? { bookmarkFolderTitle: rule.bookmarkFolderTitle.trim() } : {}),
+        }
+      }
       if (matchType !== MatchTypeEnum.Domain && matchType !== MatchTypeEnum.RegExp) return invalid(`${path}.matchType`)
       if (!text(rule.matchContent)) return invalid(`${path}.matchContent`)
       if (matchType === MatchTypeEnum.RegExp) {

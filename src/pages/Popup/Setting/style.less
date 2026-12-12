@@ -295,11 +295,20 @@
   height: 40px;
 }
 
-.settings-section .ant-segmented-item {
+.settings-section .ant-segmented .ant-segmented-item {
   min-height: 28px;
   border-radius: 12px;
   line-height: 28px;
-  transition: color 180ms ease;
+  transition: none;
+}
+
+.settings-section .ant-segmented .ant-segmented-item-label {
+  color: inherit;
+  transition: color 0.3s cubic-bezier(0.645, 0.045, 0.355, 1);
+}
+
+.settings-section .ant-segmented .ant-segmented-item-label[aria-selected='true'] {
+  color: #fff;
 }
 
 .settings-section .ant-segmented-item::after {
@@ -307,7 +316,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .settings-section .ant-segmented-item,
+  .settings-section .ant-segmented .ant-segmented-item-label,
   .settings-section .ant-segmented-item::after {
     transition: none;
   }

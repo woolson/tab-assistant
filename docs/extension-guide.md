@@ -6,7 +6,8 @@ Rule-based organization runs locally. Optional AI grouping sends tab titles, URL
 
 ## Features
 
-- **Rule-based auto-grouping**: Match newly opened tabs by domain or regular expression.
+- **Rule-based auto-grouping**: Match newly opened tabs by domain, regular expression, combined conditions, or imported bookmark folders (automatically syncing when bookmarks are added or removed, and matching across `http`/`https`).
+- **Bookmarks tree & quick group launch**: Browse and search your bookmark tree in the dedicated **Bookmarks** tab, pin frequently used folders or bookmarks above a divider, and open all direct bookmarks in a folder as a named tab group in one click.
 - **Clear, flexible rule management**: Customize group names, colors, and matching patterns, then drag rules to change their priority.
 - **Batch management for the current window**: Search tabs, expand or collapse all groups, close multiple tabs, and restore accidentally closed pages.
 - **Independent multi-window organization**: Manage every window separately and keep tabs in their original browser window.
@@ -51,6 +52,12 @@ Closing a visible overlay fades the dialog and backdrop out together over 160 ms
 Drag an edge or corner to resize the search overlay. Opposite edges move symmetrically so the overlay stays centered throughout the drag. The bottom-right grip indicates the resize control. Completed drags save the width and height in extension-local storage; the next opening restores those dimensions before the overlay appears. Cancelling a drag restores the previous size. Minimum dimensions are 360 × 280 pixels when space allows, and the overlay is constrained to the current viewport. Temporarily shrinking the browser window does not overwrite the preferred size. Standalone fallback windows also restore the preference, remember native resize operations, and recenter horizontally after the browser commits their new bounds.
 
 Use **← / →** to cycle between All, Tabs, Bookmarks and History, keeping the query and selecting the first result in the new type. IME composition and modified arrow keys keep their normal editing behavior. With an empty query, tabs appear in descending order of the browser's last-accessed time across windows, followed by bookmarks and then recent history; typed queries use relevance ranking. Results show site icons through the browser's [favicon endpoint](https://developer.chrome.com/docs/extensions/how-to/ui/favicons), with a generic type icon while loading or on failure. This requires the `favicon` permission; no public favicon service is used.
+
+### Bookmark Grouping & Bookmarks Tab
+
+Under **Groups**, click **New rule** to choose **Create manually** or **Import from bookmarks**. Importing from bookmarks displays a folder-only tree where you can select one or more folders to create grouping rules named after each folder. Bookmark-folder rules dynamically match pages saved in the selected folder and its subfolders (ignoring `http` vs `https` differences) and update automatically when bookmarks change.
+
+The main navigation also includes a dedicated **Bookmarks** tab in both the popup and Side Panel. Search folders and bookmarks, expand or collapse all folders, pin favorite folders or individual bookmarks to the top section above the divider (stored locally in `chrome.storage.local`), or hover a folder and click its open icon to open all direct bookmarks in that folder into a named tab group in the current window.
 
 ### Dynamic Tab Titles
 
@@ -131,7 +138,7 @@ TabAssistant uses these browser permissions for grouping, search and tab managem
 - `scripting`: Open the in-page quick search interface and register the optional click-source recorder described below.
 - `search`: Send an explicitly requested **⌘/Ctrl + Enter** search to the browser's configured default search provider.
 - `activeTab`: Open quick search in the current page using temporary access granted by the browser.
-- `bookmarks` and `history`: Read those sources for quick search.
+- `bookmarks` and `history`: Read bookmarks for the Bookmarks tab, bookmark-folder grouping rules, and quick search; read history for quick search.
 - `favicon`: Display website icons using the browser's favicon endpoint.
 - `sidePanel`: Open the extension in the browser's side panel.
 

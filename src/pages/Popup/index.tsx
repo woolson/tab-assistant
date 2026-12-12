@@ -2,7 +2,7 @@ import { ConfigProvider, message, Spin, theme } from 'antd';
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { render } from 'react-dom';
 import Header, { PopupPageKey } from './Header';
-import { settingsGuideTab, type SettingsGuideSection, type SettingsTab } from './Setting/SettingsTabs';
+import type { SettingsGuideSection, SettingsTab } from './Setting/SettingsTabs';
 import './index.less';
 import '../../common/styles/font.less';
 import '../../common/styles/tooltip.less';
@@ -18,6 +18,7 @@ import WhatsNew from './WhatsNew';
 export type ExtensionSurface = 'popup' | 'sidepanel';
 
 const TabOverview = lazy(() => import('./TabOverview'));
+const Bookmarks = lazy(() => import('./Bookmarks'));
 const Rules = lazy(() => import('./Rules'));
 const Setting = lazy(() => import('./Setting'));
 const DecisionLog = lazy(() => import('./DecisionLog'));
@@ -35,6 +36,7 @@ const settingsImportPage = new URLSearchParams(window.location.search).get('tran
 const previewUpdateNotice = new URLSearchParams(window.location.search).get('guide') === 'update';
 const previewPageOverride: PopupPageKey | undefined = (
   previewPage === 'tabOverview'
+  || previewPage === 'bookmarks'
   || previewPage === 'rules'
   || previewPage === 'setting'
   || previewPage === 'logs'
@@ -220,11 +222,10 @@ const PopupApp: React.FC<{
     }
   };
 
-  const goToSettingsSection = async (section: SettingsGuideSection) => {
+  const goToPageFromNotice = async (page: PopupPageKey) => {
     if (!await closeWhatsNew()) return;
-    setSettingsTab(settingsGuideTab(section));
-    setHighlightSetting(section);
-    setActiveKey('setting');
+    setHighlightSetting(undefined);
+    setActiveKey(page);
   };
 
   const changePage = (page: PopupPageKey) => {
@@ -320,6 +321,9 @@ const PopupApp: React.FC<{
             {visibleKey === 'tabOverview' && (
               <LazyTabPane><TabOverview surface={surface} /></LazyTabPane>
             )}
+            {visibleKey === 'bookmarks' && (
+              <LazyTabPane><Bookmarks surface={surface} /></LazyTabPane>
+            )}
             {visibleKey === 'rules' && <LazyTabPane><Rules isDarkMode={isDarkMode} /></LazyTabPane>}
             {visibleKey === 'setting' && (
               <LazyTabPane>
@@ -347,9 +351,8 @@ const PopupApp: React.FC<{
           isDarkMode={isDarkMode}
           saving={savingUpdateNotice}
           onClose={() => { void closeWhatsNew(); }}
-          onTitleSettings={() => { void goToSettingsSection('titles'); }}
-          onSearchSettings={() => { void goToSettingsSection('search'); }}
-          onPageIndexSettings={() => { void goToSettingsSection('pageIndex'); }}
+          onOpenRules={() => { void goToPageFromNotice('rules'); }}
+          onOpenBookmarks={() => { void goToPageFromNotice('bookmarks'); }}
         />
       </ConfigProvider>
     </div>

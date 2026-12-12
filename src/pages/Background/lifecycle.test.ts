@@ -5,6 +5,7 @@ import { AI_TOKEN_USAGE_KEY, RECORD_AI_TOKEN_USAGE_MESSAGE, createAiTokenUsageEv
 import { AUTO_CLOSE_LOCKS_KEY, type setAutoCloseLock } from '../../common/autoCloseLocks.ts'
 import { UPDATE_NOTICE_KEY } from '../../common/updateNotice.ts'
 import { CURRENT_RELEASE, RELEASE_170 } from '../../common/releaseNotes.ts'
+import { OPEN_BOOKMARK_FOLDER } from '../../common/bookmarks.ts'
 import { OPEN_TAB_GROUP_RULE, SAVED_TAB_GROUPS_KEY, SAVE_TAB_GROUP_RULE } from '../../common/savedTabGroups.ts'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -2252,4 +2253,138 @@ test('another member changing during inference retries the unchanged target once
   gate.resolve()
   await waitFor(() => b.tabs.get(1).groupId === 9, 3000)
   assert.equal(model.prompts.length, 2)
+})
+
+test('bookmark folder grouping rules match direct and subfolder bookmarks and sync automatically when bookmarks change', async t => {
+  const b = browser()
+  b.sync.TA_SETTING.aiAutoGroupEnabled = false
+  b.sync.TAB_ASSISTANT_RULES = [{
+    ruleId: 'bm-work',
+    name: '研发收藏',
+    groupTitle: '研发收藏',
+    groupColor: 'green',
+    priority: 10,
+    sortIndex: 0,
+    enabled: true,
+    matchType: 3,
+    bookmarkFolderId: 'folder-dev',
+    bookmarkFolderTitle: '书签栏 / 研发收藏',
+  }]
+  const bookmarkCreated = event()
+  const bookmarkRemoved = event()
+  let treeNodes: any[] = [{
+    id: '0',
+    title: '',
+    children: [{
+      id: '1',
+      title: '书签栏',
+      children: [{
+        id: 'folder-dev',
+        title: '研发收藏',
+        children: [
+          { id: 'bm-1', title: 'Docs', url: 'http://docs.alpha.example/guide' },
+          {
+            id: 'folder-dev-sub',
+            title: '子目录',
+            children: [{ id: 'bm-2', title: 'Sub Tool', url: 'tools.beta.example/app' }],
+          },
+        ],
+      }],
+    }],
+  }]
+  ;(b.chrome as any).bookmarks = {
+    getTree: async () => structuredClone(treeNodes),
+    onCreated: bookmarkCreated,
+    onRemoved: bookmarkRemoved,
+    onChanged: event(),
+    onMoved: event(),
+    onImportBegan: event(),
+    onImportEnded: event(),
+  }
+
+  b.tabs.set(1, { id: 1, index: 0, windowId: 1, groupId: -1, url: 'https://docs.alpha.example/guide#intro' })
+  b.tabs.set(2, { id: 2, index: 1, windowId: 1, groupId: -1, url: 'https://tools.beta.example/app' })
+  b.tabs.set(3, { id: 3, index: 2, windowId: 1, groupId: -1, url: 'https://new.gamma.example/dashboard' })
+
+  t.after(startWorker(b))
+  await waitFor(() => b.tabs.get(1).groupId >= 0 && b.tabs.get(2).groupId === b.tabs.get(1).groupId, 3000)
+  const devGroupId = b.tabs.get(1).groupId
+  assert.equal(b.groups.get(devGroupId).title, '研发收藏')
+  assert.equal(b.groups.get(devGroupId).color, 'green')
+  assert.notEqual(b.tabs.get(3).groupId, devGroupId)
+
+  // Adding tab 3's URL into the bookmark folder automatically regroups tab 3 into 研发收藏
+  treeNodes[0].children[0].children[0].children.push({
+    id: 'bm-3',
+    title: 'Gamma Dashboard',
+    url: 'https://new.gamma.example/dashboard',
+  })
+  bookmarkCreated.emit('bm-3', { id: 'bm-3', title: 'Gamma Dashboard', url: 'https://new.gamma.example/dashboard' })
+  await waitFor(() => b.tabs.get(3).groupId === b.tabs.get(1).groupId, 3000)
+})
+
+test('OPEN_BOOKMARK_FOLDER opens direct bookmarks into a protected named tab group without subfolder items', async t => {
+  const b = browser()
+  b.sync.TA_SETTING.aiAutoGroupEnabled = false
+  ;(b.chrome as any).bookmarks = {
+    getTree: async () => [{
+      id: '0',
+      title: '',
+      children: [{
+        id: '1',
+        title: '书签栏',
+        children: [{
+          id: 'folder-team',
+          title: '团队常用',
+          children: [
+            { id: 'b-1', title: 'Wiki', url: 'https://wiki.one.example/' },
+            { id: 'b-2', title: 'Board', url: 'https://board.two.example/' },
+            { id: 'b-js', title: 'Bookmarklet', url: 'javascript:void(0)' },
+            {
+              id: 'folder-nested',
+              title: '归档',
+              children: [{ id: 'b-3', title: 'Old Doc', url: 'https://old.three.example/' }],
+            },
+          ],
+        }],
+      }],
+    }],
+    onCreated: event(),
+    onRemoved: event(),
+    onChanged: event(),
+    onMoved: event(),
+    onImportBegan: event(),
+    onImportEnded: event(),
+  }
+
+  let stop = startWorker(b)
+  t.after(() => stop())
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+
+  const openFolder = (folderId: string) => new Promise<any>(resolve =>
+    b.chrome.runtime.onMessage.emit({ type: OPEN_BOOKMARK_FOLDER, folderId, windowId: 1 }, {}, resolve),
+  )
+
+  const res = await openFolder('folder-team')
+  assert.equal(res.ok, true)
+  assert.equal(res.count, 2)
+  assert.equal(res.skipped, 1)
+
+  const openedTabs = [...b.tabs.values()].sort((l, r) => (l.index ?? 0) - (r.index ?? 0))
+  assert.deepEqual(openedTabs.map(tab => tab.url), ['https://wiki.one.example/', 'https://board.two.example/'])
+  assert.equal(openedTabs[0].groupId, openedTabs[1].groupId)
+  assert.equal(openedTabs[0].active, true)
+  const openedGroup = b.groups.get(openedTabs[0].groupId)
+  assert.equal(openedGroup.title, '团队常用')
+
+  // Restarting the worker preserves the opened bookmark group instead of splitting tabs by domain
+  stop()
+  stop = startWorker(b)
+  await regroupMessage(b, AI_REGROUP_STATUS_MESSAGE)
+  assert.equal(b.tabs.get(openedTabs[0].id).groupId, openedGroup.id)
+  assert.equal(b.tabs.get(openedTabs[1].id).groupId, openedGroup.id)
+
+  const missingRes = await openFolder('non-existent')
+  assert.equal(missingRes.ok, false)
+  assert.equal(missingRes.error, 'missing')
 })

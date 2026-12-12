@@ -7,7 +7,8 @@ import { createPageContextCache, readPageContext } from './pageContext'
 import { setupQuickSearch } from './quickSearch'
 import { setupUpdateNotice } from './updateNotice'
 import { isQuickSearchUrl } from '../../common/quickSearch'
-import { createGroupingRuleMatcher, isGroupingRuleEnabled, orderGroupingRules, ruleUsesTabTitle } from '../../common/groupingRules'
+import { collectBookmarkFolderUrlSets, OPEN_BOOKMARK_FOLDER, type OpenBookmarkFolderResult } from '../../common/bookmarks'
+import { createGroupingRuleMatcher, hasBookmarkGroupingRules, isGroupingRuleEnabled, orderGroupingRules, ruleUsesTabTitle, type BookmarkUrlMatchSet } from '../../common/groupingRules'
 import { OPEN_TAB_GROUP_RULE, SAVE_TAB_GROUP_RULE, type SavedTabGroupResult } from '../../common/savedTabGroups'
 /**
  * Features
@@ -41,7 +42,7 @@ import { Logger } from "./helpers"
 import { readSearchIntent } from "./searchIntent"
 import { forgetNavigationLink, rememberNavigationLink } from "./navigationLink"
 import { SavedTabGroups } from './savedTabGroups'
-import type { NameMap, RuleItem, Groups, TabAssistantConfig } from "./types"
+import { MatchTypeEnum, type NameMap, type RuleItem, type Groups, type TabAssistantConfig } from "./types"
 import { cloneDeep, remove } from 'lodash-es'
 
 const LOCAL_FILE_GROUP_TITLES: Record<NonNullable<TabAssistantConfig['setting']['language']>, string> = {
@@ -75,6 +76,7 @@ class TabAssistant {
 
   private readonly aiApi: AiApiConfig
   private readonly preserveExistingAiGroups: boolean
+  private readonly bookmarkFolders?: ReadonlyMap<string, BookmarkUrlMatchSet>
   private readonly matchGroupingRule: ReturnType<typeof createGroupingRuleMatcher>
   private readonly hasTitleRules: boolean
   private readonly titleRuleTabs = new Set<number>()
@@ -105,7 +107,8 @@ class TabAssistant {
 
     this.configuredRules = config.rules || []
     this.activeRules = this.configuredRules.filter(isGroupingRuleEnabled)
-    this.matchGroupingRule = createGroupingRuleMatcher(this.activeRules)
+    this.bookmarkFolders = config.bookmarkFolders
+    this.matchGroupingRule = createGroupingRuleMatcher(this.activeRules, this.bookmarkFolders)
     this.hasTitleRules = this.activeRules.some(ruleUsesTabTitle)
     if (config.domainMap) this.domainMap = config.domainMap
     this.setting = Object.assign(this.setting, config.setting || {})
@@ -145,7 +148,7 @@ class TabAssistant {
     const previousMatcher = this.preserveExistingAiGroups
       ? createGroupingRuleMatcher(Array.isArray(previousRules)
         ? previousRules
-        : this.configuredRules.map(rule => ({ ...rule, enabled: true })))
+        : this.configuredRules.map(rule => ({ ...rule, enabled: true })), this.bookmarkFolders)
       : undefined
 
     const results = await Promise.allSettled(windows.map(async window => {
@@ -1074,6 +1077,23 @@ class TabAssistant {
     return saved
   }
 
+  hasActiveBookmarkRules() {
+    return hasBookmarkGroupingRules(this.activeRules)
+  }
+
+  async openBookmarkFolderGroup(folderId: string, windowId: number) {
+    const matchedRule = orderGroupingRules(this.activeRules).find(
+      rule => rule.matchType === MatchTypeEnum.Bookmark && rule.bookmarkFolderId === folderId,
+    )
+    const opened = await this.trackBrowserMutation(() =>
+      savedTabGroups.openBookmarkFolder(folderId, windowId, matchedRule?.groupColor || 'blue'),
+    )
+    if (opened.status === 'opened') {
+      for (const id of opened.tabIds) this.tabGroupIds.set(id, opened.groupId)
+    }
+    return opened
+  }
+
   async openTabGroupRule(ruleId: string, windowId: number) {
     const opened = await this.trackBrowserMutation(() => savedTabGroups.open(ruleId, windowId))
     if (opened) {
@@ -1086,6 +1106,19 @@ class TabAssistant {
 let assistant: TabAssistant | undefined
 let reloadAssistantTask: Promise<void> = Promise.resolve()
 const pendingCreatedTabIds = new Set<number>()
+let bookmarkReloadTimer: ReturnType<typeof setTimeout> | undefined
+let importingBookmarks = false
+
+function scheduleBookmarkRulesReload() {
+  if (importingBookmarks) return
+  if (bookmarkReloadTimer !== undefined) clearTimeout(bookmarkReloadTimer)
+  bookmarkReloadTimer = setTimeout(() => {
+    bookmarkReloadTimer = undefined
+    if (assistant ? assistant.hasActiveBookmarkRules() : true) {
+      void main()
+    }
+  }, 180)
+}
 
 /**
  * MV3 会在事件到来时重启 Worker。监听必须在脚本顶层同步注册，
@@ -1124,6 +1157,21 @@ chrome.tabGroups.onMoved.addListener(() => assistant?.noteManualGroupReorder())
 chrome.webNavigation?.onCreatedNavigationTarget?.addListener(details => {
   void withAssistant(instance => instance.onCreatedNavigationTarget(details))
 })
+chrome.bookmarks?.onImportBegan?.addListener(() => {
+  importingBookmarks = true
+  if (bookmarkReloadTimer !== undefined) {
+    clearTimeout(bookmarkReloadTimer)
+    bookmarkReloadTimer = undefined
+  }
+})
+chrome.bookmarks?.onImportEnded?.addListener(() => {
+  importingBookmarks = false
+  scheduleBookmarkRulesReload()
+})
+chrome.bookmarks?.onCreated?.addListener(() => scheduleBookmarkRulesReload())
+chrome.bookmarks?.onRemoved?.addListener(() => scheduleBookmarkRulesReload())
+chrome.bookmarks?.onChanged?.addListener(() => scheduleBookmarkRulesReload())
+chrome.bookmarks?.onMoved?.addListener(() => scheduleBookmarkRulesReload())
 
 async function configureToolbarEntry(setting?: TabAssistantConfig['setting']) {
   const openSidePanel = setting?.toolbarEntry === 'sidepanel'
@@ -1155,12 +1203,23 @@ function main() {
     await configureToolbarEntry(storage[StorageKeyEnum.SETTING])
     await reloadAutoClose().catch(error => Logger.log('初始化自动关闭闲置标签页失败', error))
 
+    const rawRules = storage[StorageKeyEnum.RULES]
+    const needsBookmarks = Array.isArray(rawRules) && rawRules.some(rule => rule?.matchType === MatchTypeEnum.Bookmark)
+    const bookmarkTree = needsBookmarks && chrome.bookmarks?.getTree
+      ? await chrome.bookmarks.getTree().catch(error => {
+        Logger.log('读取收藏夹树失败', error)
+        return [] as chrome.bookmarks.BookmarkTreeNode[]
+      })
+      : undefined
+    const bookmarkFolders = bookmarkTree ? collectBookmarkFolderUrlSets(bookmarkTree) : undefined
+
     assistant?.dispose()
 
     /** 启动 */
     assistant = new TabAssistant({
       aiApi: normalizeAiApiConfig(local[AI_API_CONFIG_KEY]),
-      rules: storage[StorageKeyEnum.RULES],
+      rules: rawRules,
+      bookmarkFolders,
       setting: storage[StorageKeyEnum.SETTING],
     })
     await assistant.bootstrap()
@@ -1253,6 +1312,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       return opened ? { ok: true, count: opened.tabIds.length } : { ok: false, error: 'missing' }
     }).catch((error): SavedTabGroupResult => {
       Logger.log('处理保存的分组失败', error)
+      return { ok: false }
+    })
+    reloadAssistantTask = operation.then(() => {})
+    void operation.then(sendResponse)
+    return true
+  }
+
+  if (message?.type === OPEN_BOOKMARK_FOLDER) {
+    if (sender.id && sender.id !== chrome.runtime.id) return false
+    if (sender.tab && !sender.url?.startsWith(chrome.runtime.getURL(''))) return false
+
+    const operation = reloadAssistantTask.then(async (): Promise<OpenBookmarkFolderResult> => {
+      if (!assistant) return { ok: false }
+      if (typeof message.folderId !== 'string' || !message.folderId.trim() || !Number.isSafeInteger(message.windowId) || message.windowId < 0) {
+        return { ok: false }
+      }
+      const opened = await assistant.openBookmarkFolderGroup(message.folderId.trim(), message.windowId)
+      if (opened.status === 'opened') {
+        return { ok: true, count: opened.tabIds.length, ...(opened.skipped ? { skipped: opened.skipped } : {}) }
+      }
+      return { ok: false, error: opened.status }
+    }).catch((error): OpenBookmarkFolderResult => {
+      Logger.log('一键打开收藏夹文件夹失败', error)
       return { ok: false }
     })
     reloadAssistantTask = operation.then(() => {})

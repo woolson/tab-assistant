@@ -18,7 +18,7 @@ function loadModule<T>(path: URL, require?: (name: string) => unknown): T {
 
 const types = loadModule<typeof import('../pages/Background/types.ts')>(new URL('../pages/Background/types.ts', import.meta.url))
 const { MatchTypeEnum } = types
-const { createGroupingRuleMatcher, readGroupingConditions } = loadModule<typeof import('./groupingRules.ts')>(
+const { addBookmarkUrlToMatchSet, createGroupingRuleMatcher, readGroupingConditions } = loadModule<typeof import('./groupingRules.ts')>(
   new URL('./groupingRules.ts', import.meta.url),
   () => types,
 )
@@ -128,4 +128,40 @@ test('conditions validate allowed comparisons and values before a rule can match
     assert.ok(!matches(conditionRule([condition as GroupingCondition]), 'https://example.com/'))
   }
   assert.deepEqual(readGroupingConditions('all', []), { error: { field: 'conditions', code: 'format' } })
+})
+
+test('bookmark folder rules match urls in their bound folder set and respect rule priority and enabled state', () => {
+  const folderUrls = new Map([
+    ['folder-fe', { exactUrls: new Set<string>(), pageUrls: new Set<string>() }],
+  ])
+  addBookmarkUrlToMatchSet(folderUrls.get('folder-fe')!, 'http://ant.design/components/tree')
+  addBookmarkUrlToMatchSet(folderUrls.get('folder-fe')!, 'portal.example.com/#/console')
+
+  const bookmarkRule: RuleItem = {
+    ...base,
+    ruleId: 'bm-fe',
+    name: '前端常用',
+    groupTitle: '前端常用',
+    matchType: MatchTypeEnum.Bookmark,
+    bookmarkFolderId: 'folder-fe',
+    priority: 2,
+  }
+  const domainFallbackRule: RuleItem = {
+    ...base,
+    ruleId: 'domain-ant',
+    matchType: MatchTypeEnum.Domain,
+    matchContent: 'ant.design',
+    priority: 1,
+  }
+
+  const match = createGroupingRuleMatcher([domainFallbackRule, bookmarkRule], folderUrls)
+  assert.equal(match('https://ant.design/components/tree#api', new URL('https://ant.design/components/tree#api')), bookmarkRule)
+  assert.equal(match('http://ant.design/components/tree', new URL('http://ant.design/components/tree')), bookmarkRule)
+  assert.equal(match('https://ant.design/docs/react/introduce', new URL('https://ant.design/docs/react/introduce')), domainFallbackRule)
+  assert.equal(match('https://portal.example.com/#/console', new URL('https://portal.example.com/#/console')), bookmarkRule)
+  assert.equal(match('http://portal.example.com/#/console', new URL('http://portal.example.com/#/console')), bookmarkRule)
+  assert.equal(match('https://portal.example.com/#/billing', new URL('https://portal.example.com/#/billing')), undefined)
+
+  const disabledMatch = createGroupingRuleMatcher([domainFallbackRule, { ...bookmarkRule, enabled: false }], folderUrls)
+  assert.equal(disabledMatch('https://ant.design/components/tree', new URL('https://ant.design/components/tree')), domainFallbackRule)
 })

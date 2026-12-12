@@ -140,10 +140,17 @@ html[data-surface='sidepanel'] body {
 }
 
 .popup-navigation {
+  --navigation-selection-duration: 220ms;
+  --navigation-item-duration: 160ms;
   position: relative;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.popup-sidebar .popup-navigation {
+  --navigation-selection-duration: 340ms;
+  --navigation-item-duration: 220ms;
 }
 
 .popup-navigation-selection {
@@ -167,44 +174,46 @@ html[data-surface='sidepanel'] body {
 
 .popup-navigation-selection-wash::before {
   position: absolute;
-  inset: 0;
-  background:
-    radial-gradient(
-      125% 115% at 0% 50%,
-      rgba(33, 103, 243, 0.12) 0%,
-      rgba(33, 103, 243, 0.045) 48%,
-      rgba(33, 103, 243, 0) 84%
-    ),
-    linear-gradient(
-      90deg,
-      rgba(33, 103, 243, 0.08) 0%,
-      rgba(33, 103, 243, 0.03) 56%,
-      rgba(33, 103, 243, 0) 100%
-    );
+  top: 50%;
+  left: 0;
+  width: 240%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(33, 103, 243, 0.18) 0%,
+    rgba(33, 103, 243, 0.1) 42%,
+    rgba(33, 103, 243, 0.04) 74%,
+    rgba(33, 103, 243, 0) 100%
+  );
   content: '';
-  transform-origin: 0% 50%;
+  transform: translate3d(-50%, -50%, 0) scale3d(1, 1, 1);
+  transform-origin: 50% 50%;
   will-change: transform, opacity;
-  animation: popup-navigation-selection-wash 520ms cubic-bezier(.16, 1, .3, 1) both;
+  animation: popup-navigation-selection-wash 960ms cubic-bezier(.25, .88, .32, 1) both;
 }
 
 @keyframes popup-navigation-selection-wash {
   from {
     opacity: 0;
-    transform: scale3d(0.35, 0.82, 1);
+    transform: translate3d(-50%, -50%, 0) scale3d(0, 0, 1);
   }
 
-  45% {
-    opacity: 0.92;
+  25% {
+    opacity: 0.95;
   }
 
   to {
     opacity: 1;
-    transform: scale3d(1, 1, 1);
+    transform: translate3d(-50%, -50%, 0) scale3d(1, 1, 1);
   }
 }
 
 .popup-navigation-selection[data-animate='true'] {
-  transition: transform 220ms cubic-bezier(.22, 1, .36, 1), width 220ms ease, height 220ms ease;
+  transition:
+    transform var(--navigation-selection-duration) cubic-bezier(.22, 1, .36, 1),
+    width var(--navigation-selection-duration) ease,
+    height var(--navigation-selection-duration) ease;
 }
 
 .popup-navigation-item {
@@ -222,7 +231,10 @@ html[data-surface='sidepanel'] body {
   font-size: 14px;
   text-align: left;
   cursor: pointer;
-  transition: color 160ms ease, background 160ms ease, border-color 160ms ease;
+  transition:
+    color var(--navigation-item-duration) ease,
+    background var(--navigation-item-duration) ease,
+    border-color var(--navigation-item-duration) ease;
 }
 
 .surface-popup .popup-navigation-item {
@@ -280,7 +292,7 @@ html[data-surface='sidepanel'] body {
 .navigation-icon-tone {
   fill: currentColor;
   fill-opacity: var(--navigation-icon-tone, 0.06);
-  transition: fill-opacity 160ms ease;
+  transition: fill-opacity var(--navigation-item-duration, 160ms) ease;
 }
 
 .popup-navigation-item:hover,
@@ -367,10 +379,18 @@ html[data-surface='sidepanel'] body {
 
 .surface-sidepanel .popup-navigation {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: 0;
   height: var(--sidepanel-tab-bar-height);
   padding: 0 4px;
+}
+
+.surface-sidepanel .popup-navigation-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .surface-sidepanel .popup-navigation-item {
@@ -599,19 +619,13 @@ html[data-surface='sidepanel'] body {
 }
 
 .is-dark .popup-navigation-selection-wash::before {
-  background:
-    radial-gradient(
-      125% 115% at 0% 50%,
-      rgba(64, 138, 255, 0.22) 0%,
-      rgba(45, 118, 255, 0.09) 48%,
-      rgba(33, 103, 243, 0) 84%
-    ),
-    linear-gradient(
-      90deg,
-      rgba(56, 130, 255, 0.14) 0%,
-      rgba(45, 118, 255, 0.05) 56%,
-      rgba(33, 103, 243, 0) 100%
-    );
+  background: radial-gradient(
+    circle at 50% 50%,
+    rgba(64, 138, 255, 0.3) 0%,
+    rgba(45, 118, 255, 0.16) 42%,
+    rgba(45, 118, 255, 0.06) 74%,
+    rgba(33, 103, 243, 0) 100%
+  );
 }
 
 .is-dark .popup-navigation-item:hover:not(.is-active) {
@@ -630,6 +644,7 @@ html[data-surface='sidepanel'] body {
 
 @media (prefers-reduced-motion: reduce) {
   .popup-navigation-selection[data-animate='true'],
+  .popup-navigation-item,
   .navigation-icon-tone {
     transition: none;
   }

@@ -127,10 +127,20 @@ test('a mixed backup round-trips all match types and their enabled states', asyn
       { field: 'query', parameter: 'project', operator: 'exists' },
     ],
   }
-  const rules = [rule(), rule({ ruleId: 'regex', matchType: 1, matchContent: '/docs$', sortIndex: 1, enabled: true }), conditional]
+  const bookmarkRule = {
+    ruleId: 'bookmark-1', name: '前端研发', groupTitle: '前端研发', priority: 0, sortIndex: 3, enabled: true,
+    matchType: 3, bookmarkFolderId: 'folder-fe', bookmarkFolderTitle: '书签栏 / 前端研发',
+  }
+  const rules = [rule(), rule({ ruleId: 'regex', matchType: 1, matchContent: '/docs$', sortIndex: 1, enabled: true }), conditional, bookmarkRule]
   await f.api.importSettingsText(JSON.stringify({ TAB_ASSISTANT_RULES: rules }))
   const exported = JSON.stringify({ TAB_ASSISTANT_RULES: f.sync.TAB_ASSISTANT_RULES })
   assert.deepEqual(plain(f.api.parseSettingsBackup(exported).TAB_ASSISTANT_RULES), rules)
+
+  const writesBefore = f.writes.length
+  await assert.rejects(f.api.importSettingsText(JSON.stringify({ TAB_ASSISTANT_RULES: [{ ...bookmarkRule, bookmarkFolderId: '  ' }] })), {
+    code: 'format', field: 'TAB_ASSISTANT_RULES[0].bookmarkFolderId',
+  })
+  assert.equal(f.writes.length, writesBefore)
 })
 
 test('invalid imported conditions report the offending field before writing any settings', async () => {

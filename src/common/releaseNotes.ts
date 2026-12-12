@@ -1,5 +1,14 @@
 /** 每次发布在这里维护实际开放的功能，升级介绍与关于页共用。 */
 export const CURRENT_RELEASE = {
+  version: '1.10.0',
+  date: '2026-12-13',
+  highlights: [
+    { id: 'bookmarkGrouping', title: 'updateBookmarkGroupingTitle', description: 'updateBookmarkGroupingDescription' },
+    { id: 'bookmarksTab', title: 'updateBookmarksTitle', description: 'updateBookmarksDescription' },
+  ] as const,
+}
+
+export const RELEASE_190 = {
   version: '1.9.0',
   date: '2026-12-05',
   highlights: [
@@ -30,4 +39,9 @@ export const RELEASE_170 = {
   ] as const,
 }
 
-export type ReleaseHighlight = (typeof CURRENT_RELEASE.highlights | typeof RELEASE_180.highlights | typeof RELEASE_170.highlights)[number]
+export type ReleaseHighlight = (
+  | typeof CURRENT_RELEASE.highlights
+  | typeof RELEASE_190.highlights
+  | typeof RELEASE_180.highlights
+  | typeof RELEASE_170.highlights
+)[number]

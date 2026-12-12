@@ -6,7 +6,7 @@ import { useI18n } from '@/common/i18n';
 import { FrameResizeObserver } from '../frameResizeObserver';
 import NavigationIcon from './NavigationIcon';
 
-export type PopupPageKey = 'tabOverview' | 'rules' | 'setting' | 'logs' | 'about';
+export type PopupPageKey = 'tabOverview' | 'bookmarks' | 'rules' | 'setting' | 'logs' | 'about';
 
 interface HeaderProps {
   activeKey: PopupPageKey;
@@ -60,6 +60,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
   const items = [
     { key: 'tabOverview' as const, label: t('navTabs') },
+    { key: 'bookmarks' as const, label: t('navBookmarks') },
     { key: 'rules' as const, label: t('navRules') },
     { key: 'setting' as const, label: t('navSettings') },
     ...(showDecisionLog ? [{ key: 'logs' as const, label: t('navLogs') }] : []),

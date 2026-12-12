@@ -179,9 +179,28 @@
   background: #382951;
 }
 
-.rule-match-condition {
+.rule-mode-bookmark {
+  color: #b4690e;
+  background: #fef4e6;
+}
+
+.is-dark .rule-mode-bookmark {
+  color: #f6c278;
+  background: #3e2d18;
+}
+
+.rule-match-condition,
+.rule-match-bookmark {
   font-family: inherit !important;
   font-size: 12px;
+}
+
+.rule-match-bookmark.is-missing {
+  color: #b85c5c;
+}
+
+.is-dark .rule-match-bookmark.is-missing {
+  color: #f09898;
 }
 
 .rule-color-dot {
@@ -601,12 +620,159 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-content: start;
   align-items: start;
-  width: 228px;
+  min-width: 228px;
   min-height: 34px;
 }
 
 .rules-screen .page-header-actions > .ant-btn {
   width: 100%;
+}
+
+.new-rule-dropdown-caret {
+  margin-inline-start: 4px;
+  font-size: 10px !important;
+  opacity: 0.85;
+}
+
+.bookmark-import-drawer .ant-drawer-body {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.bookmark-import-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  gap: 12px;
+}
+
+.bookmark-import-search {
+  flex: none;
+  height: 34px;
+  border-radius: 10px;
+}
+
+.bookmark-import-tree-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 6px;
+  border: 0.5px solid #e2e8f2;
+  border-radius: 14px;
+  background: rgba(248, 250, 253, 0.72);
+}
+
+.bookmark-import-tree-wrap .ant-tree {
+  background: transparent;
+}
+
+.bookmark-import-tree-wrap .ant-tree .ant-tree-treenode {
+  align-items: center;
+  padding: 3px 4px;
+  border-radius: 10px;
+}
+
+.bookmark-import-tree-wrap .ant-tree .ant-tree-node-content-wrapper {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  min-height: 30px;
+  padding: 0 6px;
+  border-radius: 8px;
+}
+
+.bookmark-import-tree-wrap .ant-tree .ant-tree-title {
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.bookmark-import-node {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.bookmark-import-node.is-imported {
+  opacity: 0.62;
+}
+
+.bookmark-import-node-icon {
+  flex: none;
+  color: #e09a36;
+  font-size: 14px;
+}
+
+.bookmark-import-node-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.bookmark-import-node-badge {
+  flex: none;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: #2167f3;
+  background: #edf4ff;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 16px;
+}
+
+.bookmark-import-node-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 20px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 999px;
+  color: #637087;
+  background: #eef1f6;
+  font-size: 11px;
+  line-height: 19px;
+}
+
+.bookmark-import-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.bookmark-import-selected-count {
+  color: #637087;
+  font-size: 12px;
+}
+
+.is-dark .bookmark-import-tree-wrap,
+html[data-theme='dark'] .bookmark-import-tree-wrap {
+  background: rgba(16, 23, 34, 0.72);
+  border-color: #2c3a4f;
+}
+
+.is-dark .bookmark-import-node-badge,
+html[data-theme='dark'] .bookmark-import-node-badge {
+  color: #96beff;
+  background: rgba(33, 103, 243, 0.22);
+}
+
+.is-dark .bookmark-import-node-count,
+html[data-theme='dark'] .bookmark-import-node-count {
+  color: #aab5c7;
+  background: #223044;
+}
+
+.is-dark .bookmark-import-selected-count,
+html[data-theme='dark'] .bookmark-import-selected-count {
+  color: #98a8bf;
 }
 
 .ai-regroup-action {
@@ -682,7 +848,9 @@
   border: 0.5px solid #e0e6ef;
   border-radius: 16px;
 }
-.grouping-mode-control .ant-segmented-item { min-height: 28px; border-radius: 12px; line-height: 28px; }
+.grouping-mode-control .ant-segmented .ant-segmented-item { min-height: 28px; border-radius: 12px; line-height: 28px; transition: none; }
+.grouping-mode-control .ant-segmented .ant-segmented-item-label { color: inherit; transition: color 0.3s cubic-bezier(0.645, 0.045, 0.355, 1); }
+.grouping-mode-control .ant-segmented .ant-segmented-item-label[aria-selected='true'] { color: #fff; }
 .grouping-mode-control .ant-segmented-thumb,
 .grouping-mode-control .ant-segmented-item-selected {
   background: #2167f3;

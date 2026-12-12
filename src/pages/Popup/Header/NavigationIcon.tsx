@@ -12,6 +12,15 @@ const artwork: Record<NavigationIconName, React.ReactNode> = {
       <path d="M6.5 9.5h1.25" />
     </>
   ),
+  bookmarks: (
+    <>
+      <path
+        className="navigation-icon-tone"
+        d="M6.25 3.75h11.5a1.75 1.75 0 0 1 1.75 1.75v15.25l-7.5-4.5-7.5 4.5V5.5a1.75 1.75 0 0 1 1.75-1.75Z"
+      />
+      <path d="M9.25 8.5h5.5" />
+    </>
+  ),
   rules: (
     <>
       <path d="M12 10.25v2.25M6.5 15v-1.25A1.25 1.25 0 0 1 7.75 12.5h8.5a1.25 1.25 0 0 1 1.25 1.25V15" />

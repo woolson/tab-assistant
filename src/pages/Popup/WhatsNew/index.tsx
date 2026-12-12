@@ -3,12 +3,10 @@ import { Button, Modal } from 'antd';
 import { ArrowRightOutlined } from '@ant-design/icons';
 import { CURRENT_RELEASE } from '@/common/releaseNotes';
 import { useI18n, type TranslationKey } from '@/common/i18n';
-import DynamicTitlesLight from '@/assets/img/updates/dynamic-titles-190.webp';
-import DynamicTitlesDark from '@/assets/img/updates/dynamic-titles-190-dark.webp';
-import LiquidGlassLight from '@/assets/img/updates/liquid-glass-190.webp';
-import LiquidGlassDark from '@/assets/img/updates/liquid-glass-190-dark.webp';
-import PageIndexLight from '@/assets/img/updates/page-index-190.webp';
-import PageIndexDark from '@/assets/img/updates/page-index-190-dark.webp';
+import BookmarkGroupingLight from '@/assets/img/updates/bookmark-grouping-1100.webp';
+import BookmarkGroupingDark from '@/assets/img/updates/bookmark-grouping-1100-dark.webp';
+import BookmarksTabLight from '@/assets/img/updates/bookmarks-tab-1100.webp';
+import BookmarksTabDark from '@/assets/img/updates/bookmarks-tab-1100-dark.webp';
 import './style.less';
 
 type FeatureId = (typeof CURRENT_RELEASE.highlights)[number]['id'];
@@ -19,23 +17,17 @@ const previews: Record<FeatureId, {
   alt: TranslationKey;
   action: TranslationKey;
 }> = {
-  pageTitles: {
-    artwork: { light: DynamicTitlesLight, dark: DynamicTitlesDark },
-    tab: 'pageTitleTab',
-    alt: 'updatePageTitlesPreview',
-    action: 'updatePageTitlesSettings',
+  bookmarkGrouping: {
+    artwork: { light: BookmarkGroupingLight, dark: BookmarkGroupingDark },
+    tab: 'updateBookmarkGroupingTab',
+    alt: 'updateBookmarkGroupingPreview',
+    action: 'updateBookmarkGroupingOpen',
   },
-  liquidGlass: {
-    artwork: { light: LiquidGlassLight, dark: LiquidGlassDark },
-    tab: 'quickSearchLiquid',
-    alt: 'updateLiquidGlassPreview',
-    action: 'updateLiquidGlassSettings',
-  },
-  pageIndex: {
-    artwork: { light: PageIndexLight, dark: PageIndexDark },
-    tab: 'updatePageIndexTab',
-    alt: 'updatePageIndexPreview',
-    action: 'updatePageIndexSettings',
+  bookmarksTab: {
+    artwork: { light: BookmarksTabLight, dark: BookmarksTabDark },
+    tab: 'updateBookmarksTab',
+    alt: 'updateBookmarksPreview',
+    action: 'updateBookmarksOpen',
   },
 };
 
@@ -46,14 +38,16 @@ const WhatsNew: React.FC<{
   isDarkMode: boolean;
   saving: boolean;
   onClose: () => void;
-  onTitleSettings: () => void;
-  onSearchSettings: () => void;
-  onPageIndexSettings: () => void;
-}> = ({ open, isDarkMode, saving, onClose, onTitleSettings, onSearchSettings, onPageIndexSettings }) => {
+  onOpenRules: () => void;
+  onOpenBookmarks: () => void;
+}> = ({ open, isDarkMode, saving, onClose, onOpenRules, onOpenBookmarks }) => {
   const { t } = useI18n();
   const [activeIndex, setActiveIndex] = useState(0);
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const actions = { pageTitles: onTitleSettings, liquidGlass: onSearchSettings, pageIndex: onPageIndexSettings };
+  const actions: Record<FeatureId, () => void> = {
+    bookmarkGrouping: onOpenRules,
+    bookmarksTab: onOpenBookmarks,
+  };
   const activeId = highlights[activeIndex].id;
 
   const selectTab = (index: number) => {

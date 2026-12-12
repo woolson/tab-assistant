@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { CURRENT_RELEASE, RELEASE_180, RELEASE_170 } from '../../common/releaseNotes.ts'
+import { CURRENT_RELEASE, RELEASE_190, RELEASE_180, RELEASE_170 } from '../../common/releaseNotes.ts'
 import { acknowledgeUpdateNotice, hasUnreadUpdate, UPDATE_NOTICE_KEY } from '../../common/updateNotice.ts'
 import { setupUpdateNotice } from './updateNotice.ts'
 
@@ -56,7 +56,7 @@ async function waitFor(predicate: () => boolean) {
 test('the release introduction matches the packaged version and includes only available features', () => {
   const pkg = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8'))
   assert.equal(CURRENT_RELEASE.version, pkg.version)
-  assert.deepEqual(CURRENT_RELEASE.highlights.map(feature => feature.id), ['pageTitles', 'liquidGlass', 'pageIndex'])
+  assert.deepEqual(CURRENT_RELEASE.highlights.map(feature => feature.id), ['bookmarkGrouping', 'bookmarksTab'])
 })
 
 test('fresh installs, browser updates, same-version reloads and downgrades never announce an upgrade', async () => {
@@ -78,15 +78,15 @@ test('fresh installs, browser updates, same-version reloads and downgrades never
 
 test('upgrading from the previous release replaces its saved notice without changing other local settings', async () => {
   const b = browser(CURRENT_RELEASE.version, {
-    [UPDATE_NOTICE_KEY]: { version: RELEASE_180.version, previousVersion: RELEASE_170.version, read: false },
+    [UPDATE_NOTICE_KEY]: { version: RELEASE_190.version, previousVersion: RELEASE_180.version, read: false },
     TA_SIDE_PANEL_GUIDE_PENDING: true,
     otherSetting: { enabled: true },
   })
   await setupUpdateNotice(b.api).ready
   assert.equal(b.badge.text, '')
-  b.onInstalled.emit({ reason: 'update', previousVersion: RELEASE_180.version })
+  b.onInstalled.emit({ reason: 'update', previousVersion: RELEASE_190.version })
   await waitFor(() => b.badge.text === '新')
-  assert.deepEqual(b.local[UPDATE_NOTICE_KEY], { version: CURRENT_RELEASE.version, previousVersion: RELEASE_180.version, read: false })
+  assert.deepEqual(b.local[UPDATE_NOTICE_KEY], { version: CURRENT_RELEASE.version, previousVersion: RELEASE_190.version, read: false })
   assert.equal(b.local.TA_SIDE_PANEL_GUIDE_PENDING, true)
   assert.deepEqual(b.local.otherSetting, { enabled: true })
   assert.ok(b.badge.title.includes(CURRENT_RELEASE.version))

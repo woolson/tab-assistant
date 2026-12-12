@@ -11,7 +11,7 @@ import { openLink } from '@/common';
 import { useI18n } from '@/common/i18n';
 import PackageJson from '../../../../package.json';
 import AboutFeatures from './AboutFeatures';
-import { CURRENT_RELEASE, RELEASE_180, RELEASE_170 } from '@/common/releaseNotes';
+import { CURRENT_RELEASE, RELEASE_190, RELEASE_180, RELEASE_170 } from '@/common/releaseNotes';
 import ReleaseHighlights from '../WhatsNew/ReleaseHighlights';
 import './style.less';
 
@@ -107,7 +107,7 @@ export const About: React.FC<{ isDarkMode: boolean; onShowWhatsNew: () => void }
             <ReleaseHighlights highlights={CURRENT_RELEASE.highlights} />
           </section>
 
-          {[RELEASE_180, RELEASE_170].map(release => (
+          {[RELEASE_190, RELEASE_180, RELEASE_170].map(release => (
             <section className="release-entry" key={release.version}>
               <span className="release-node" />
               <div className="release-heading">
