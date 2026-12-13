@@ -89,6 +89,7 @@ export interface BookmarkFolderNode {
   id: string
   title: string
   path: string
+  selectable?: boolean
   directBookmarkCount: number
   totalBookmarkCount: number
   children: BookmarkFolderNode[]
@@ -99,9 +100,20 @@ export interface BookmarkViewNode {
   kind: 'folder' | 'bookmark'
   title: string
   url?: string
+  parentId?: string
+  index: number
+  isRootFolder?: boolean
+  unmodifiable?: boolean
   directBookmarkCount: number
   totalBookmarkCount: number
   children?: BookmarkViewNode[]
+}
+
+export type BookmarkDropPosition = 'before' | 'after' | 'inside'
+
+export interface BookmarkMovePlan {
+  parentId: string
+  index?: number
 }
 
 const ALLOWED_BROWSER_HOSTS = new Set([
@@ -336,6 +348,76 @@ export function indexBookmarkFolders(
   return map
 }
 
+type BookmarkTreeNodeWithFolderType = chrome.bookmarks.BookmarkTreeNode & {
+  folderType?: string
+}
+
+function detectManagedContainerRootIds(roots: chrome.bookmarks.BookmarkTreeNode[]): Set<string> {
+  const hasTypedRoots = roots.some(node => Boolean((node as BookmarkTreeNodeWithFolderType).folderType))
+  if (!hasTypedRoots) return new Set()
+  const ids = new Set<string>()
+  for (const node of roots) {
+    if (isBookmarkFolderNode(node) && !(node as BookmarkTreeNodeWithFolderType).folderType) {
+      ids.add(node.id)
+    }
+  }
+  return ids
+}
+
+/**
+ * 提取所有可写入的收藏夹文件夹树（包含当前为空的顶层系统文件夹，如「其他书签」），用于新建文件夹时选择上级目录。
+ */
+export function extractWritableBookmarkFolders(
+  nodes: chrome.bookmarks.BookmarkTreeNode[],
+  untitledLabel = '未命名文件夹',
+): BookmarkFolderNode[] {
+  const roots = unwrapRootBookmarkNodes(nodes)
+  const managedContainerRootIds = detectManagedContainerRootIds(roots)
+
+  const buildFolder = (
+    node: chrome.bookmarks.BookmarkTreeNode,
+    ancestors: string[],
+  ): BookmarkFolderNode | undefined => {
+    if (!isBookmarkFolderNode(node) || Boolean(node.unmodifiable)) return undefined
+    const isManagedContainer = managedContainerRootIds.has(node.id)
+    const title = node.title?.trim() || untitledLabel
+    const nextAncestors = [...ancestors, title]
+    const children: BookmarkFolderNode[] = []
+    let directBookmarkCount = 0
+    let nestedBookmarkCount = 0
+
+    for (const child of node.children || []) {
+      if (child.url) {
+        if (isOpenableBookmarkUrl(child.url)) directBookmarkCount += 1
+      } else {
+        const childFolder = buildFolder(child, nextAncestors)
+        if (childFolder) {
+          children.push(childFolder)
+          nestedBookmarkCount += childFolder.totalBookmarkCount
+        }
+      }
+    }
+
+    if (isManagedContainer && children.length === 0) {
+      return undefined
+    }
+
+    return {
+      id: node.id,
+      title,
+      path: nextAncestors.join(' / '),
+      selectable: !isManagedContainer,
+      directBookmarkCount,
+      totalBookmarkCount: directBookmarkCount + nestedBookmarkCount,
+      children,
+    }
+  }
+
+  return roots
+    .map(node => buildFolder(node, []))
+    .filter((node): node is BookmarkFolderNode => Boolean(node))
+}
+
 /**
  * 提取完整的收藏夹视图树（包含文件夹与书签项），用于主导航「收藏夹」Tab 展示。
  */
@@ -344,8 +426,18 @@ export function extractBookmarkViewTree(
   untitledFolderLabel = '未命名文件夹',
 ): BookmarkViewNode[] {
   const roots = unwrapRootBookmarkNodes(nodes)
+  const managedContainerRootIds = detectManagedContainerRootIds(roots)
 
-  const buildNode = (node: chrome.bookmarks.BookmarkTreeNode): BookmarkViewNode | undefined => {
+  const buildNode = (
+    node: chrome.bookmarks.BookmarkTreeNode,
+    fallbackIndex: number,
+    isTopRoot: boolean,
+    parentIsManagedContainer: boolean,
+  ): BookmarkViewNode | undefined => {
+    const index = typeof node.index === 'number' ? node.index : fallbackIndex
+    const isManagedContainer = isTopRoot && managedContainerRootIds.has(node.id)
+    const unmodifiable = Boolean(node.unmodifiable) || isManagedContainer
+
     if (node.url) {
       const resolvedUrl = resolveOpenableBookmarkUrl(node.url)
       if (!resolvedUrl) return undefined
@@ -354,18 +446,23 @@ export function extractBookmarkViewTree(
         kind: 'bookmark',
         title: node.title?.trim() || node.url,
         url: resolvedUrl,
+        parentId: node.parentId,
+        index,
+        unmodifiable: Boolean(node.unmodifiable) || parentIsManagedContainer,
         directBookmarkCount: 0,
         totalBookmarkCount: 0,
       }
     }
 
     const title = node.title?.trim() || untitledFolderLabel
+    const isRootFolder = isTopRoot || node.parentId === '0' || parentIsManagedContainer
     const children: BookmarkViewNode[] = []
     let directBookmarkCount = 0
     let totalBookmarkCount = 0
 
-    for (const child of node.children || []) {
-      const built = buildNode(child)
+    const rawChildren = node.children || []
+    for (let childIdx = 0; childIdx < rawChildren.length; childIdx += 1) {
+      const built = buildNode(rawChildren[childIdx], childIdx, false, isManagedContainer)
       if (!built) continue
       children.push(built)
       if (built.kind === 'bookmark') {
@@ -380,6 +477,10 @@ export function extractBookmarkViewTree(
       id: node.id,
       kind: 'folder',
       title,
+      parentId: node.parentId,
+      index,
+      isRootFolder,
+      unmodifiable,
       directBookmarkCount,
       totalBookmarkCount,
       children,
@@ -387,13 +488,195 @@ export function extractBookmarkViewTree(
   }
 
   const topNodes = roots
-    .map(buildNode)
+    .map((node, idx) => buildNode(node, idx, true, false))
     .filter((node): node is BookmarkViewNode => Boolean(node))
 
   const nonEmptyTopNodes = topNodes.filter(
     node => node.kind === 'bookmark' || (node.children?.length ?? 0) > 0,
   )
   return nonEmptyTopNodes.length > 0 ? nonEmptyTopNodes : topNodes
+}
+
+export function isBookmarkNodeModifiable(
+  node: Pick<BookmarkViewNode, 'isRootFolder' | 'parentId' | 'unmodifiable'>,
+): boolean {
+  return !node.isRootFolder && !node.unmodifiable && Boolean(node.parentId && node.parentId !== '0')
+}
+
+export function containsBookmarkSubtreeId(root: BookmarkViewNode, targetId: string): boolean {
+  if (root.id === targetId) return true
+  for (const child of root.children || []) {
+    if (containsBookmarkSubtreeId(child, targetId)) return true
+  }
+  return false
+}
+
+export function planBookmarkTreeMove(
+  tree: BookmarkViewNode[],
+  draggedId: string,
+  targetId: string,
+  position: BookmarkDropPosition,
+): BookmarkMovePlan | undefined {
+  if (!draggedId || !targetId || draggedId === targetId) return undefined
+  const nodeMap = indexBookmarkViewNodes(tree)
+  const dragged = nodeMap.get(draggedId)
+  const target = nodeMap.get(targetId)
+  if (!dragged || !target) return undefined
+  if (!isBookmarkNodeModifiable(dragged)) return undefined
+
+  if (dragged.kind === 'folder' && containsBookmarkSubtreeId(dragged, target.id)) {
+    return undefined
+  }
+
+  if (position === 'inside') {
+    if (target.kind !== 'folder' || target.unmodifiable) return undefined
+    const targetChildren = target.children || []
+    if (
+      dragged.parentId === target.id
+      && targetChildren.length > 0
+      && targetChildren[targetChildren.length - 1]?.id === dragged.id
+    ) {
+      return undefined
+    }
+    return { parentId: target.id }
+  }
+
+  if (!isBookmarkNodeModifiable(target) || !target.parentId) return undefined
+  const targetParent = nodeMap.get(target.parentId)
+  if (targetParent?.unmodifiable) return undefined
+
+  const nextIndex = position === 'before' ? target.index : target.index + 1
+  if (
+    dragged.parentId === target.parentId
+    && (nextIndex === dragged.index || nextIndex === dragged.index + 1)
+  ) {
+    return undefined
+  }
+
+  return {
+    parentId: target.parentId,
+    index: nextIndex,
+  }
+}
+
+export function reorderPinnedBookmarkIds(
+  currentIds: readonly string[],
+  draggedId: string,
+  targetId: string,
+  position: 'before' | 'after',
+): string[] {
+  const normalized = normalizePinnedBookmarkIds(currentIds)
+  if (!draggedId || !targetId || draggedId === targetId) return normalized
+  const fromIndex = normalized.indexOf(draggedId)
+  const toIndex = normalized.indexOf(targetId)
+  if (fromIndex < 0 || toIndex < 0) return normalized
+
+  const remaining = normalized.filter(id => id !== draggedId)
+  const targetIndexInRemaining = remaining.indexOf(targetId)
+  const insertAt = position === 'before' ? targetIndexInRemaining : targetIndexInRemaining + 1
+  remaining.splice(insertAt, 0, draggedId)
+  return remaining
+}
+
+function cloneRawBookmarkTree(nodes: chrome.bookmarks.BookmarkTreeNode[]): chrome.bookmarks.BookmarkTreeNode[] {
+  return nodes.map((node, idx) => ({
+    ...node,
+    index: typeof node.index === 'number' ? node.index : idx,
+    ...(node.children ? { children: cloneRawBookmarkTree(node.children) } : {}),
+  }))
+}
+
+function reindexRawChildren(children: chrome.bookmarks.BookmarkTreeNode[]): void {
+  children.forEach((child, index) => {
+    child.index = index
+  })
+}
+
+export function createFolderInBookmarkTree(
+  nodes: chrome.bookmarks.BookmarkTreeNode[],
+  parentId: string,
+  title: string,
+  newId = `demo-folder-${Date.now()}`,
+): chrome.bookmarks.BookmarkTreeNode[] {
+  const cloned = cloneRawBookmarkTree(nodes)
+  const parent = findBookmarkNodeById(cloned, parentId)
+  if (!parent || parent.url) return cloned
+  const children = parent.children || []
+  children.push({
+    id: newId,
+    parentId: parent.id,
+    title: title.trim(),
+    index: children.length,
+    children: [],
+  })
+  parent.children = children
+  reindexRawChildren(children)
+  return cloned
+}
+
+export function removeNodeInBookmarkTree(
+  nodes: chrome.bookmarks.BookmarkTreeNode[],
+  targetId: string,
+): chrome.bookmarks.BookmarkTreeNode[] {
+  const cloned = cloneRawBookmarkTree(nodes)
+  const removeFrom = (list: chrome.bookmarks.BookmarkTreeNode[]): boolean => {
+    const idx = list.findIndex(item => item.id === targetId)
+    if (idx >= 0) {
+      if (list[idx].parentId === '0' || list[idx].unmodifiable) return false
+      list.splice(idx, 1)
+      reindexRawChildren(list)
+      return true
+    }
+    for (const item of list) {
+      if (item.children && removeFrom(item.children)) return true
+    }
+    return false
+  }
+  removeFrom(cloned)
+  return cloned
+}
+
+export function moveNodeInBookmarkTree(
+  nodes: chrome.bookmarks.BookmarkTreeNode[],
+  nodeId: string,
+  destination: BookmarkMovePlan,
+): chrome.bookmarks.BookmarkTreeNode[] {
+  const cloned = cloneRawBookmarkTree(nodes)
+  let extracted: chrome.bookmarks.BookmarkTreeNode | undefined
+  let oldParentId: string | undefined
+  let oldIndex = -1
+
+  const extractFrom = (list: chrome.bookmarks.BookmarkTreeNode[], parentId?: string): boolean => {
+    const idx = list.findIndex(item => item.id === nodeId)
+    if (idx >= 0) {
+      if (list[idx].parentId === '0' || list[idx].unmodifiable) return false
+      oldParentId = parentId
+      oldIndex = idx
+      ;[extracted] = list.splice(idx, 1)
+      reindexRawChildren(list)
+      return true
+    }
+    for (const item of list) {
+      if (item.children && extractFrom(item.children, item.id)) return true
+    }
+    return false
+  }
+
+  if (!extractFrom(cloned) || !extracted) return nodes
+  const targetParent = findBookmarkNodeById(cloned, destination.parentId)
+  if (!targetParent || targetParent.url) return nodes
+
+  const children = targetParent.children || []
+  let insertIndex = destination.index === undefined ? children.length : destination.index
+  if (oldParentId === destination.parentId && destination.index !== undefined && destination.index > oldIndex) {
+    insertIndex -= 1
+  }
+  insertIndex = Math.max(0, Math.min(children.length, insertIndex))
+  extracted.parentId = targetParent.id
+  children.splice(insertIndex, 0, extracted)
+  targetParent.children = children
+  reindexRawChildren(children)
+  return cloned
 }
 
 export function filterBookmarkViewTree(

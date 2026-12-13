@@ -1,5 +1,6 @@
 import type { AiApiConfig } from "../../common/aiApi"
 import type { QuickSearchMaterial } from '../../common/quickSearchAppearance'
+import type { SeasonalMode } from '../../common/seasonal'
 import type { BookmarkUrlMatchSet, GroupingConditions } from '../../common/groupingRules'
 export type GroupColorEnum = chrome.tabGroups.ColorEnum
 export type Language = 'zh-CN' | 'en-US'
@@ -85,6 +86,14 @@ export interface TabAssistantConfig {
      * 弹窗界面主题
      */
     theme?: ThemeMode
+    /**
+     * 节日装饰主题模式（auto: 跟随节日, christmas: 圣诞雪橇, winter: 冬日冰晶, off: 关闭）
+     */
+    seasonalMode?: SeasonalMode
+    /**
+     * 节日期间是否展示轻量节日微装饰（兼容旧字段）
+     */
+    seasonalDecorEnabled?: boolean
     /** 快捷搜索材质及玻璃背景参数。 */
     quickSearchMaterial?: QuickSearchMaterial
     quickSearchTransparency?: number

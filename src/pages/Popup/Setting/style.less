@@ -32,7 +32,6 @@
 }
 .is-dark .quick-search-settings > p { color: #a8b7cf; }
 .is-dark .quick-search-setting-actions kbd { color: #cfddf3; border-color: #3b4a62; background: #24344a; }
-.quick-search-settings .quick-search-appearance-save-hint { margin: 10px 0 0; font-size: 11px; }
 .quick-search-material-preview { position: relative; display: grid; place-items: center; height: 154px; margin: 4px 0 18px; overflow: hidden; border-radius: 18px; background: linear-gradient(130deg, #8ebde0, #c8c0e6 48%, #ecbcb2); }
 .quick-search-preview-orb { position: absolute; width: 150px; height: 150px; border-radius: 50%; filter: blur(3px); }
 .quick-search-preview-orb.is-blue { top: -53px; left: 12%; background: linear-gradient(45deg, #72b8ed, #6f88d1); }
@@ -104,7 +103,11 @@
 }
 
 @supports (corner-shape: squircle) {
-  .settings-form {
+  .settings-form,
+  .seasonal-theme-setting .ant-select,
+  .seasonal-theme-setting .ant-select-selector,
+  .seasonal-theme-select-dropdown,
+  .seasonal-theme-select-dropdown .ant-select-item {
     corner-shape: squircle;
   }
 }
@@ -185,27 +188,91 @@
 }
 
 .settings-panel-viewport {
-  display: flex;
+  --settings-panel-transition-duration: var(--popup-tab-transition-duration, 0.3s);
+  --settings-panel-exit-duration: 0.18s;
+  --settings-panel-enter-distance: 18px;
+  position: relative;
   flex: 1 1 auto;
-  min-height: 0;
-  overflow: clip;
-}
-
-.settings-panel-track {
-  display: flex;
-  flex: 0 0 100%;
   min-width: 0;
-  transition: transform var(--settings-tab-motion);
+  min-height: 0;
+  overflow: hidden;
 }
 
 .settings-scroll-content {
-  flex: 0 0 100%;
-  min-width: 0;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
   padding-inline: var(--settings-content-padding);
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-width: thin;
+  opacity: 1;
+  transition: opacity var(--settings-panel-transition-duration) ease;
+}
+
+.settings-scroll-content.is-active {
+  z-index: 1;
+  opacity: 1;
+}
+
+.settings-scroll-content.is-entering {
+  z-index: 1;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.settings-scroll-content.is-exiting {
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  transition-duration: var(--settings-panel-exit-duration);
+}
+
+.settings-scroll-content.is-cached {
+  z-index: 0;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  contain: layout style paint;
+}
+
+@keyframes settings-tab-panel-enter-from-right {
+  from {
+    opacity: 0.2;
+    transform: translate3d(var(--settings-panel-enter-distance), 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes settings-tab-panel-enter-from-left {
+  from {
+    opacity: 0.2;
+    transform: translate3d(calc(-1 * var(--settings-panel-enter-distance)), 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.settings-scroll-content[data-animate-panel] > .settings-section {
+  will-change: transform, opacity;
+}
+
+.settings-scroll-content[data-animate-panel='from-right'] > .settings-section {
+  animation: settings-tab-panel-enter-from-right var(--settings-panel-transition-duration) cubic-bezier(.25, .8, .25, 1) both;
+}
+
+.settings-scroll-content[data-animate-panel='from-left'] > .settings-section {
+  animation: settings-tab-panel-enter-from-left var(--settings-panel-transition-duration) cubic-bezier(.25, .8, .25, 1) both;
 }
 
 .settings-scroll-content:focus-visible {
@@ -216,8 +283,12 @@
 @media (prefers-reduced-motion: reduce) {
   .settings-tab,
   .settings-tab-slider,
-  .settings-panel-track {
+  .settings-scroll-content {
     transition: none;
+  }
+
+  .settings-scroll-content[data-animate-panel] > .settings-section {
+    animation: none;
   }
 }
 
@@ -227,7 +298,7 @@
 }
 
 .settings-section {
-  padding: 14px 0 10px;
+  padding: 14px 0 16px;
 }
 
 .settings-section h2 {
@@ -272,6 +343,142 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+.settings-section .seasonal-theme-setting .ant-select-single {
+  display: flex;
+  height: auto !important;
+}
+
+.settings-section .seasonal-theme-setting .ant-select-selector {
+  min-height: 0 !important;
+  height: auto !important;
+  padding: 2px 13px !important;
+  background: #f2f5f9 !important;
+  border: 0.5px solid #e0e6ef !important;
+  border-radius: 16px !important;
+  align-items: center;
+}
+
+.settings-section .seasonal-theme-setting .ant-select-selector::after {
+  line-height: 34px !important;
+}
+
+.settings-section .seasonal-theme-setting .ant-select-selection-search-input {
+  height: 34px !important;
+}
+
+.settings-section .seasonal-theme-setting .ant-select-selection-item {
+  display: inline-flex;
+  align-items: center;
+  min-height: 34px;
+  line-height: 34px !important;
+  font-size: 14px;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+.settings-section .seasonal-theme-setting .ant-select-arrow {
+  inset-inline-end: 13px;
+  color: #7c8798;
+}
+
+.seasonal-select-option-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.seasonal-select-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #94a3b8;
+}
+
+.seasonal-select-dot.is-auto {
+  background: linear-gradient(135deg, #64d8cb 0%, #a986fa 52%, #ff85a2 100%);
+}
+
+.seasonal-select-dot.is-christmas {
+  background: #4ad3c0;
+}
+
+.seasonal-select-dot.is-newYear {
+  background: #a784fa;
+}
+
+.seasonal-select-dot.is-springFestival {
+  background: #ff85a8;
+}
+
+.seasonal-select-dot.is-lanternFestival {
+  background: #ff9c7d;
+}
+
+.seasonal-select-dot.is-winter {
+  background: #6ab2ff;
+}
+
+.seasonal-select-dot.is-off {
+  background: #aeb8c8;
+}
+
+.seasonal-auto-schedule {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 6px;
+  margin-top: 6px;
+}
+
+.seasonal-auto-schedule-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border: 0.5px solid #e1e7f0;
+  border-radius: 999px;
+  background: #f4f7fb;
+  color: #5c687c;
+  font-size: 11px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.seasonal-auto-schedule-item::before {
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  content: '';
+}
+
+.seasonal-auto-schedule-item.is-christmas::before {
+  background: #4ad3c0;
+}
+
+.seasonal-auto-schedule-item.is-newYear::before {
+  background: #a784fa;
+}
+
+.seasonal-auto-schedule-item.is-springFestival::before {
+  background: #ff85a8;
+}
+
+.seasonal-auto-schedule-item.is-lanternFestival::before {
+  background: #ff9c7d;
+}
+
+.seasonal-auto-schedule-item.is-winter::before {
+  background: #6ab2ff;
+}
+
+.seasonal-auto-schedule-item.is-current {
+  border-color: rgba(33, 103, 243, 0.24);
+  background: #edf4ff;
+  color: #1f54bf;
 }
 
 .settings-form .is-guide-target {
@@ -355,37 +562,9 @@
   border-radius: 6px !important;
 }
 
-.settings-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex: 0 0 auto;
-  gap: 14px;
-  min-height: 62px;
-  padding: 12px 20px;
-  background: var(--settings-card-background);
-  border-top: 0.5px solid #e4e9f0;
-}
-
-.settings-footer > span {
-  color: #7a8597;
-  font-size: 11px;
-}
-
-.settings-footer .ant-btn {
-  height: 36px;
-  padding-inline: 17px;
-  border-radius: 16px;
-  box-shadow: none;
-}
-
 .is-dark .settings-form {
   --settings-card-background: #151f2d;
   --settings-card-border: #263345;
-}
-
-.is-dark .settings-footer {
-  border-top-color: #263345;
 }
 
 .is-dark .settings-section h2,
@@ -409,6 +588,53 @@
 .is-dark .settings-section .ant-segmented-item-selected {
   color: #fff;
   background: #2167f3;
+}
+
+.is-dark .settings-section .seasonal-theme-setting .ant-select-selector {
+  background: #151f2d !important;
+  border-color: #30415a !important;
+  color: #dbe5f4 !important;
+}
+
+.is-dark .settings-section .seasonal-theme-setting .ant-select-selection-item {
+  color: #dbe5f4 !important;
+  background: transparent !important;
+}
+
+.is-dark .settings-section .seasonal-theme-setting .ant-select-arrow {
+  color: #8fa0b7 !important;
+}
+
+.is-dark .seasonal-auto-schedule-item {
+  border-color: #2d3c52;
+  background: #1a2637;
+  color: #a6b5ca;
+}
+
+.is-dark .seasonal-auto-schedule-item.is-christmas::before {
+  background: #68e5d3;
+}
+
+.is-dark .seasonal-auto-schedule-item.is-newYear::before {
+  background: #c4a8ff;
+}
+
+.is-dark .seasonal-auto-schedule-item.is-springFestival::before {
+  background: #ff9ebc;
+}
+
+.is-dark .seasonal-auto-schedule-item.is-lanternFestival::before {
+  background: #ffb299;
+}
+
+.is-dark .seasonal-auto-schedule-item.is-winter::before {
+  background: #8ec8ff;
+}
+
+.is-dark .seasonal-auto-schedule-item.is-current {
+  border-color: rgba(114, 168, 255, 0.32);
+  background: rgba(38, 76, 132, 0.38);
+  color: #bdd6ff;
 }
 
 .is-dark .settings-form .is-guide-target {
@@ -469,28 +695,11 @@
 }
 
 .surface-sidepanel .settings-section {
-  padding: 13px 0 8px;
+  padding: 13px 0 14px;
 }
 
 .surface-sidepanel .settings-form .is-guide-target {
   padding-inline: 8px;
-}
-
-.surface-sidepanel .settings-footer {
-  position: relative;
-  z-index: 5;
-  align-items: center;
-  justify-content: space-between;
-  flex-direction: row;
-  gap: 12px;
-  width: 100%;
-  min-height: 64px;
-  padding: 10px 16px;
-}
-
-.surface-sidepanel .settings-footer .ant-btn {
-  flex: none;
-  width: auto;
 }
 .decision-log-controls {
   display: flex;

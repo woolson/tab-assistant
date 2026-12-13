@@ -17,15 +17,55 @@
       body {
         min-width: 320px;
         color: #141c2c;
-        background: #fbfcff;
+        background: #f5f7fb;
       }
 
       .sidepanel-boot {
+        --boot-sk-base: rgba(114, 138, 176, 0.21);
+        --boot-sk-shine: rgba(114, 138, 176, 0.35);
+        --boot-sk-subtle-base: rgba(114, 138, 176, 0.13);
+        --boot-sk-subtle-shine: rgba(114, 138, 176, 0.24);
         display: flex;
         flex-direction: column;
         width: 100%;
         height: 100%;
+        background: #f5f7fb;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      .sidepanel-boot *,
+      .sidepanel-boot *::before,
+      .sidepanel-boot *::after {
+        box-sizing: border-box;
+      }
+
+      @keyframes sidepanel-boot-shimmer {
+        from { background-position: 100% 50%; }
+        to { background-position: 0 50%; }
+      }
+
+      .sidepanel-boot-sk {
+        display: block;
+        flex: none;
+        border-radius: 6px;
+        background: linear-gradient(
+          90deg,
+          var(--boot-sk-base) 25%,
+          var(--boot-sk-shine) 37%,
+          var(--boot-sk-base) 63%
+        );
+        background-size: 400% 100%;
+        animation: sidepanel-boot-shimmer 1.4s ease-in-out infinite;
+      }
+
+      .sidepanel-boot-sk.is-subtle {
+        background: linear-gradient(
+          90deg,
+          var(--boot-sk-subtle-base) 25%,
+          var(--boot-sk-subtle-shine) 37%,
+          var(--boot-sk-subtle-base) 63%
+        );
+        background-size: 400% 100%;
       }
 
       .sidepanel-boot-header {
@@ -33,20 +73,26 @@
         flex: 0 0 104px;
         height: 104px;
         background-color: #f8fafc;
-        border-bottom: 0.5px solid rgba(35, 105, 235, 0.1);
+        border-bottom: 0.5px solid rgba(58, 84, 125, 0.12);
         overflow: hidden;
       }
 
+      .sidepanel-boot-brand-row {
+        display: flex;
+        align-items: center;
+        height: 64px;
+        padding: 0 16px;
+        border-bottom: 0.5px solid rgba(35, 105, 235, 0.07);
+      }
+
       .sidepanel-boot-brand {
-        position: relative;
         display: flex;
         align-items: center;
         gap: 10px;
-        height: 64px;
-        padding: 0 16px;
         color: #172033;
         font-size: 18px;
         font-weight: 700;
+        letter-spacing: -0.35px;
       }
 
       .sidepanel-boot-brand img {
@@ -54,33 +100,274 @@
         height: 30px;
       }
 
-      .sidepanel-boot-main {
+      .sidepanel-boot-quick-search {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin-left: auto;
+        width: 34px;
+        height: 34px;
+        border: 0.5px solid rgba(35, 105, 235, 0.12);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.65);
+      }
+
+      .sidepanel-boot-quick-icon {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+      }
+
+      .sidepanel-boot-tabs {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        align-items: center;
+        height: 40px;
+        padding: 0 4px;
+      }
+
+      .sidepanel-boot-tab {
+        position: relative;
         display: flex;
         align-items: center;
         justify-content: center;
-        flex: 1 1 auto;
-        min-height: 0;
+        gap: 6px;
+        height: 40px;
       }
 
-      .sidepanel-boot-status {
+      .sidepanel-boot-tab.is-active::after {
+        content: '';
+        position: absolute;
+        right: 12%;
+        bottom: 0;
+        left: 12%;
+        height: 3px;
+        background: #2167f3;
+        border-radius: 999px 999px 0 0;
+      }
+
+      .sidepanel-boot-tab-icon {
+        width: 16px;
+        height: 16px;
+        border-radius: 5px;
+      }
+
+      .sidepanel-boot-tab-label {
+        width: 28px;
+        height: 12px;
+        border-radius: 5px;
+      }
+
+      .sidepanel-boot-main {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        flex: 1 1 auto;
+        min-height: 0;
+        padding: 16px clamp(12px, 4vw, 18px) 18px;
+        overflow: hidden;
+      }
+
+      .sidepanel-boot-page-header {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto auto;
+        align-items: center;
+        gap: 8px 7px;
+        margin-bottom: 4px;
+      }
+
+      .sidepanel-boot-copy-head {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 11px;
+        min-width: 0;
+      }
+
+      .sidepanel-boot-heading {
+        width: 80px;
+        height: 20px;
+        border-radius: 7px;
+      }
+
+      .sidepanel-boot-subtitle {
+        width: 116px;
+        height: 12px;
+        border-radius: 6px;
+      }
+
+      .sidepanel-boot-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 68px;
+        height: 34px;
+        border-radius: 16px;
+      }
+
+      .sidepanel-boot-btn.is-primary {
+        width: 78px;
+        background: rgba(33, 103, 243, 0.12);
+        border: 0.5px solid rgba(33, 103, 243, 0.22);
+      }
+
+      .sidepanel-boot-btn-text {
+        width: 48px;
+        height: 12px;
+        border-radius: 5px;
+      }
+
+      .sidepanel-boot-btn.is-primary .sidepanel-boot-btn-text {
+        background: linear-gradient(
+          90deg,
+          rgba(33, 103, 243, 0.22) 25%,
+          rgba(33, 103, 243, 0.38) 37%,
+          rgba(33, 103, 243, 0.22) 63%
+        );
+        background-size: 400% 100%;
+      }
+
+      .sidepanel-boot-search {
+        grid-column: 1 / -1;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        width: 100%;
+        height: 36px;
+        padding: 0 11px;
+        background: #fff;
+        border: 0.5px solid #dce2ec;
+        border-radius: 16px;
+      }
+
+      .sidepanel-boot-search-icon {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+      }
+
+      .sidepanel-boot-search-text {
+        width: 84px;
+        height: 11px;
+        border-radius: 5px;
+      }
+
+      .sidepanel-boot-card {
+        background: rgba(255, 255, 255, 0.76);
+        border: 0.5px solid #e3e8f0;
+        border-radius: 20px;
+        overflow: hidden;
+      }
+
+      .sidepanel-boot-card-head {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 40px;
+        padding: 0 10px;
+      }
+
+      .sidepanel-boot-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+      }
+
+      .sidepanel-boot-title {
+        width: 74px;
+        height: 14px;
+      }
+
+      .sidepanel-boot-count {
+        width: 21px;
+        height: 20px;
+        border-radius: 999px;
+      }
+
+      .sidepanel-boot-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 56px;
+        padding: 0 9px 0 10px;
+        background: #f3f7ff;
+      }
+
+      .sidepanel-boot-row.is-current {
+        background: #e7efff;
+      }
+
+      .sidepanel-boot-fav {
+        width: 25px;
+        height: 25px;
+        border-radius: 9px;
+        background: linear-gradient(
+          90deg,
+          rgba(102, 128, 170, 0.23) 25%,
+          rgba(102, 128, 170, 0.38) 37%,
+          rgba(102, 128, 170, 0.23) 63%
+        );
+        background-size: 400% 100%;
+      }
+
+      .sidepanel-boot-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      .sidepanel-boot-title-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        width: 100%;
+      }
+
+      .sidepanel-boot-badge {
+        width: 32px;
+        height: 18px;
+        border-radius: 12px;
+        border: 0.5px solid rgba(33, 103, 243, 0.2);
+        background: linear-gradient(
+          90deg,
+          rgba(33, 103, 243, 0.13) 25%,
+          rgba(33, 103, 243, 0.26) 37%,
+          rgba(33, 103, 243, 0.13) 63%
+        );
+        background-size: 400% 100%;
+      }
+
+      .sidepanel-boot-row-title {
+        width: 46%;
+        height: 13px;
+      }
+
+      .sidepanel-boot-row-url {
+        width: 74%;
+        height: 10px;
+        border-radius: 5px;
+      }
+
+      .sidepanel-boot-error {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         color: #637087;
+        background: inherit;
         font-size: 13px;
       }
 
-      .sidepanel-boot-spinner {
-        width: 18px;
-        height: 18px;
-        border: 2px solid rgba(33, 103, 243, 0.2);
-        border-top-color: #2167f3;
-        border-radius: 50%;
-        animation: sidepanel-boot-spin 700ms linear infinite;
+      .sidepanel-boot-error:empty {
+        display: none;
       }
 
-      @keyframes sidepanel-boot-spin {
-        to { transform: rotate(360deg); }
+      html[data-boot-page]:not([data-boot-page='tabOverview']):not([data-boot-page='bookmarks']) .sidepanel-boot-search,
+      html[data-boot-page]:not([data-boot-page='tabOverview']):not([data-boot-page='bookmarks']) .sidepanel-boot-card {
+        visibility: hidden;
       }
 
       @media (max-width: 360px) {
@@ -89,9 +376,12 @@
           height: 100px;
         }
 
-        .sidepanel-boot-brand {
+        .sidepanel-boot-brand-row {
           height: 60px;
           padding: 0 12px;
+        }
+
+        .sidepanel-boot-brand {
           gap: 8px;
           font-size: 16px;
         }
@@ -102,22 +392,150 @@
         }
       }
 
+      @media (prefers-reduced-motion: reduce) {
+        .sidepanel-boot-sk {
+          animation: none;
+        }
+      }
+
+      html[data-theme='dark'] body,
+      html[data-theme='dark'] .sidepanel-boot { color: #edf2ff; background: #101722; }
+      html[data-theme='dark'] .sidepanel-boot {
+        --boot-sk-base: rgba(148, 176, 218, 0.19);
+        --boot-sk-shine: rgba(148, 176, 218, 0.33);
+        --boot-sk-subtle-base: rgba(148, 176, 218, 0.11);
+        --boot-sk-subtle-shine: rgba(148, 176, 218, 0.22);
+      }
+      html[data-theme='dark'] .sidepanel-boot-header { background-color: #101722; border-bottom-color: rgba(131, 176, 255, 0.12); }
+      html[data-theme='dark'] .sidepanel-boot-brand-row { border-bottom-color: rgba(131, 176, 255, 0.08); }
+      html[data-theme='dark'] .sidepanel-boot-brand { color: #edf2ff; }
+      html[data-theme='dark'] .sidepanel-boot-quick-search { background: rgba(36, 52, 74, 0.7); border-color: #3b4a62; }
+      html[data-theme='dark'] .sidepanel-boot-btn.is-primary { background: rgba(58, 126, 255, 0.2); border-color: rgba(102, 158, 255, 0.3); }
+      html[data-theme='dark'] .sidepanel-boot-search,
+      html[data-theme='dark'] .sidepanel-boot-card { background: #151f2d; border-color: #263345; }
+      html[data-theme='dark'] .sidepanel-boot-row { background: #18283e; }
+      html[data-theme='dark'] .sidepanel-boot-row.is-current { background: #1e324c; }
+      html[data-theme='dark'] .sidepanel-boot-fav {
+        background: linear-gradient(90deg, rgba(138, 168, 212, 0.22) 25%, rgba(138, 168, 212, 0.36) 37%, rgba(138, 168, 212, 0.22) 63%);
+        background-size: 400% 100%;
+      }
+      html[data-theme='dark'] .sidepanel-boot-badge {
+        border-color: rgba(110, 165, 255, 0.28);
+        background: linear-gradient(90deg, rgba(64, 134, 255, 0.2) 25%, rgba(64, 134, 255, 0.35) 37%, rgba(64, 134, 255, 0.2) 63%);
+        background-size: 400% 100%;
+      }
+      html[data-theme='dark'] .sidepanel-boot-error { color: #98a8bf; }
+      html[data-seasonal] .sidepanel-boot-header {
+        background-image:
+          radial-gradient(65% 92px at 10% 0%, rgba(92, 222, 206, 0.13) 0%, rgba(114, 178, 255, 0.08) 56%, rgba(114, 178, 255, 0) 100%),
+          radial-gradient(45% 74px at 86% 0%, rgba(182, 148, 255, 0.12) 0%, rgba(182, 148, 255, 0) 100%);
+        background-repeat: no-repeat;
+      }
+      html[data-seasonal='christmas'] .sidepanel-boot-header,
+      html[data-seasonal='springFestival'] .sidepanel-boot-header {
+        background-image:
+          radial-gradient(65% 92px at 10% 0%, rgba(255, 142, 172, 0.12) 0%, rgba(92, 222, 206, 0.07) 56%, rgba(92, 222, 206, 0) 100%),
+          radial-gradient(45% 74px at 86% 0%, rgba(182, 148, 255, 0.12) 0%, rgba(182, 148, 255, 0) 100%);
+      }
+      html[data-seasonal='lanternFestival'] .sidepanel-boot-header {
+        background-image:
+          radial-gradient(65% 92px at 12% 0%, rgba(255, 158, 138, 0.13) 0%, rgba(255, 142, 172, 0.08) 56%, rgba(255, 142, 172, 0) 100%),
+          radial-gradient(45% 74px at 86% 0%, rgba(255, 216, 118, 0.14) 0%, rgba(255, 216, 118, 0) 100%);
+      }
+      html[data-seasonal][data-theme='dark'] .sidepanel-boot-header {
+        background-image:
+          radial-gradient(65% 96px at 10% 0%, rgba(108, 238, 220, 0.14) 0%, rgba(142, 204, 255, 0.1) 56%, rgba(142, 204, 255, 0) 100%),
+          radial-gradient(45% 76px at 86% 0%, rgba(196, 168, 255, 0.12) 0%, rgba(196, 168, 255, 0) 100%);
+      }
+      html[data-seasonal='christmas'][data-theme='dark'] .sidepanel-boot-header,
+      html[data-seasonal='springFestival'][data-theme='dark'] .sidepanel-boot-header {
+        background-image:
+          radial-gradient(65% 96px at 10% 0%, rgba(255, 156, 182, 0.13) 0%, rgba(108, 238, 220, 0.08) 56%, rgba(108, 238, 220, 0) 100%),
+          radial-gradient(45% 76px at 86% 0%, rgba(196, 168, 255, 0.12) 0%, rgba(196, 168, 255, 0) 100%);
+      }
+      html[data-seasonal='lanternFestival'][data-theme='dark'] .sidepanel-boot-header {
+        background-image:
+          radial-gradient(65% 96px at 12% 0%, rgba(255, 174, 152, 0.14) 0%, rgba(255, 156, 182, 0.08) 56%, rgba(255, 156, 182, 0) 100%),
+          radial-gradient(45% 76px at 86% 0%, rgba(255, 224, 126, 0.13) 0%, rgba(255, 224, 126, 0) 100%);
+      }
+
       @media (prefers-color-scheme: dark) {
-        body {
+        html:not([data-theme='light']) body,
+        html:not([data-theme='light']) .sidepanel-boot {
           color: #edf2ff;
           background: #101722;
         }
 
-        .sidepanel-boot-header {
+        html:not([data-theme='light']) .sidepanel-boot {
+          --boot-sk-base: rgba(148, 176, 218, 0.19);
+          --boot-sk-shine: rgba(148, 176, 218, 0.33);
+          --boot-sk-subtle-base: rgba(148, 176, 218, 0.11);
+          --boot-sk-subtle-shine: rgba(148, 176, 218, 0.22);
+        }
+
+        html:not([data-theme='light']) .sidepanel-boot-header {
           background-color: #101722;
           border-bottom-color: rgba(131, 176, 255, 0.12);
         }
 
-        .sidepanel-boot-brand {
+        html:not([data-theme='light']) .sidepanel-boot-brand-row {
+          border-bottom-color: rgba(131, 176, 255, 0.08);
+        }
+
+        html:not([data-theme='light']) .sidepanel-boot-brand {
           color: #edf2ff;
         }
 
-        .sidepanel-boot-status {
+        html:not([data-theme='light']) .sidepanel-boot-quick-search {
+          background: rgba(36, 52, 74, 0.7);
+          border-color: #3b4a62;
+        }
+
+        html:not([data-theme='light']) .sidepanel-boot-btn.is-primary {
+          background: rgba(58, 126, 255, 0.2);
+          border-color: rgba(102, 158, 255, 0.3);
+        }
+
+        html:not([data-theme='light']) .sidepanel-boot-search {
+          background: #151f2d;
+          border-color: #263345;
+        }
+
+        html:not([data-theme='light']) .sidepanel-boot-card {
+          background: #151f2d;
+          border-color: #263345;
+        }
+
+        html:not([data-theme='light']) .sidepanel-boot-row {
+          background: #18283e;
+        }
+
+        html:not([data-theme='light']) .sidepanel-boot-row.is-current {
+          background: #1e324c;
+        }
+
+        html:not([data-theme='light']) .sidepanel-boot-fav {
+          background: linear-gradient(
+            90deg,
+            rgba(138, 168, 212, 0.22) 25%,
+            rgba(138, 168, 212, 0.36) 37%,
+            rgba(138, 168, 212, 0.22) 63%
+          );
+          background-size: 400% 100%;
+        }
+
+        html:not([data-theme='light']) .sidepanel-boot-badge {
+          border-color: rgba(110, 165, 255, 0.28);
+          background: linear-gradient(
+            90deg,
+            rgba(64, 134, 255, 0.2) 25%,
+            rgba(64, 134, 255, 0.35) 37%,
+            rgba(64, 134, 255, 0.2) 63%
+          );
+          background-size: 400% 100%;
+        }
+
+        html:not([data-theme='light']) .sidepanel-boot-error {
           color: #98a8bf;
         }
       }
@@ -128,16 +546,98 @@
     <div id="app-container">
       <div class="sidepanel-boot">
         <header class="sidepanel-boot-header">
-          <div class="sidepanel-boot-brand">
-            <img src="../../assets/img/icon.svg" alt="" />
-            <span>TabAssistant</span>
+          <div class="sidepanel-boot-brand-row">
+            <div class="sidepanel-boot-brand">
+              <img src="../../assets/img/icon.svg" alt="" />
+              <span>TabAssistant</span>
+            </div>
+            <span class="sidepanel-boot-quick-search" aria-hidden="true">
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-quick-icon"></span>
+            </span>
+          </div>
+          <div class="sidepanel-boot-tabs" aria-hidden="true">
+            <div class="sidepanel-boot-tab is-active">
+              <span class="sidepanel-boot-sk sidepanel-boot-tab-icon"></span>
+              <span class="sidepanel-boot-sk sidepanel-boot-tab-label"></span>
+            </div>
+            <div class="sidepanel-boot-tab">
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-tab-icon"></span>
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-tab-label"></span>
+            </div>
+            <div class="sidepanel-boot-tab">
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-tab-icon"></span>
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-tab-label" style="width: 24px"></span>
+            </div>
+            <div class="sidepanel-boot-tab">
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-tab-icon"></span>
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-tab-label" style="width: 24px"></span>
+            </div>
+            <div class="sidepanel-boot-tab">
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-tab-icon"></span>
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-tab-label" style="width: 24px"></span>
+            </div>
           </div>
         </header>
         <main class="sidepanel-boot-main">
-          <div class="sidepanel-boot-status" role="status" aria-live="polite">
-            <span class="sidepanel-boot-spinner" aria-hidden="true"></span>
-            <span data-popup-boot-status>Loading…</span>
+          <div class="sidepanel-boot-page-header" aria-hidden="true">
+            <div class="sidepanel-boot-copy-head">
+              <span class="sidepanel-boot-sk sidepanel-boot-heading"></span>
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-subtitle"></span>
+            </div>
+            <span class="sidepanel-boot-btn">
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-btn-text"></span>
+            </span>
+            <span class="sidepanel-boot-btn is-primary">
+              <span class="sidepanel-boot-sk sidepanel-boot-btn-text"></span>
+            </span>
+            <span class="sidepanel-boot-search">
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-search-icon"></span>
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-search-text"></span>
+            </span>
           </div>
+          <div class="sidepanel-boot-card" aria-hidden="true">
+            <div class="sidepanel-boot-card-head">
+              <span class="sidepanel-boot-sk sidepanel-boot-dot"></span>
+              <span class="sidepanel-boot-sk sidepanel-boot-title"></span>
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-count"></span>
+            </div>
+            <div class="sidepanel-boot-row is-current">
+              <span class="sidepanel-boot-sk sidepanel-boot-fav"></span>
+              <span class="sidepanel-boot-copy">
+                <span class="sidepanel-boot-title-row">
+                  <span class="sidepanel-boot-sk sidepanel-boot-badge"></span>
+                  <span class="sidepanel-boot-sk sidepanel-boot-row-title"></span>
+                </span>
+                <span class="sidepanel-boot-sk is-subtle sidepanel-boot-row-url"></span>
+              </span>
+            </div>
+            <div class="sidepanel-boot-row">
+              <span class="sidepanel-boot-sk sidepanel-boot-fav"></span>
+              <span class="sidepanel-boot-copy">
+                <span class="sidepanel-boot-title-row">
+                  <span class="sidepanel-boot-sk sidepanel-boot-row-title" style="width: 62%"></span>
+                </span>
+                <span class="sidepanel-boot-sk is-subtle sidepanel-boot-row-url" style="width: 84%"></span>
+              </span>
+            </div>
+            <div class="sidepanel-boot-row">
+              <span class="sidepanel-boot-sk sidepanel-boot-fav"></span>
+              <span class="sidepanel-boot-copy">
+                <span class="sidepanel-boot-title-row">
+                  <span class="sidepanel-boot-sk sidepanel-boot-row-title" style="width: 52%"></span>
+                </span>
+                <span class="sidepanel-boot-sk is-subtle sidepanel-boot-row-url" style="width: 68%"></span>
+              </span>
+            </div>
+          </div>
+          <div class="sidepanel-boot-card" aria-hidden="true">
+            <div class="sidepanel-boot-card-head">
+              <span class="sidepanel-boot-sk sidepanel-boot-dot"></span>
+              <span class="sidepanel-boot-sk sidepanel-boot-title" style="width: 52px"></span>
+              <span class="sidepanel-boot-sk is-subtle sidepanel-boot-count"></span>
+            </div>
+          </div>
+          <div class="sidepanel-boot-error" data-popup-boot-status role="status" aria-live="polite"></div>
         </main>
       </div>
     </div>

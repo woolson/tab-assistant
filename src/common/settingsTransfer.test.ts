@@ -68,10 +68,12 @@ test('legacy backup fields merge with current settings instead of disabling AI o
 
 test('glass appearance survives settings import and invalid material parameters are rejected before writing', async () => {
   const f = fixture()
-  await f.api.importSettingsText(JSON.stringify({ TA_SETTING: { quickSearchMaterial: 'frosted', quickSearchTransparency: 55, quickSearchBlur: 32 } }))
+  await f.api.importSettingsText(JSON.stringify({ TA_SETTING: { quickSearchMaterial: 'frosted', quickSearchTransparency: 55, quickSearchBlur: 32, seasonalMode: 'springFestival', seasonalDecorEnabled: false } }))
   assert.equal(f.sync.TA_SETTING.quickSearchMaterial, 'frosted')
   assert.equal(f.sync.TA_SETTING.quickSearchTransparency, 55)
   assert.equal(f.sync.TA_SETTING.quickSearchBlur, 32)
+  assert.equal(f.sync.TA_SETTING.seasonalMode, 'springFestival')
+  assert.equal(f.sync.TA_SETTING.seasonalDecorEnabled, false)
   const writes = f.writes.length
   for (const setting of [{ quickSearchMaterial: 'unknown' }, { quickSearchTransparency: 10 }, { quickSearchTransparency: 90 }, { quickSearchBlur: 41 }, { quickSearchBlur: '24' }]) {
     await assert.rejects(f.api.importSettingsText(JSON.stringify({ TA_SETTING: setting })))

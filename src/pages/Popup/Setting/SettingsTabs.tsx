@@ -1,6 +1,7 @@
 import React, { useLayoutEffect, useRef } from 'react';
 import { useI18n } from '@/common/i18n';
 import { FrameResizeObserver } from '../frameResizeObserver';
+import { resolveOrderedTabEnterDirection, type TabEnterDirection } from '../tabTransition';
 
 const tabs = [
   { key: 'appearance', labelKey: 'settingsGeneralTab' },
@@ -13,9 +14,16 @@ const tabs = [
 
 export type SettingsTab = typeof tabs[number]['key'];
 export type SettingsGuideSection = 'appearance' | 'search' | 'pageIndex' | 'titles';
+export type SettingsPanelEnterDirection = TabEnterDirection;
+
+const SETTINGS_TAB_ORDER: readonly SettingsTab[] = tabs.map(tab => tab.key);
 
 export const settingsGuideTab = (section: SettingsGuideSection): SettingsTab => section === 'pageIndex' ? 'search' : section;
 export const settingsTabIndex = (tab: SettingsTab) => tabs.findIndex(item => item.key === tab);
+export const resolveSettingsPanelEnterDirection = (
+  previousTab: SettingsTab,
+  nextTab: SettingsTab,
+): SettingsPanelEnterDirection => resolveOrderedTabEnterDirection(SETTINGS_TAB_ORDER, previousTab, nextTab);
 export const settingsTabId = (tab: SettingsTab) => `settings-tab-${tab}`;
 export const settingsPanelId = (tab: SettingsTab) => `settings-panel-${tab}`;
 

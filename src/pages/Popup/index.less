@@ -27,6 +27,12 @@ html[data-theme='dark'] body {
   background: #101722;
 }
 
+html[data-theme-switching='true'] *,
+html[data-theme-switching='true'] *::before,
+html[data-theme-switching='true'] *::after {
+  transition: none !important;
+}
+
 #app-container {
   width: 800px;
   height: 600px;
@@ -68,9 +74,14 @@ html[data-surface='sidepanel'] body {
 }
 
 .popup-app {
+  position: relative;
   --popup-content-background: #f5f7fb;
   --popup-card-border: rgba(58, 84, 125, 0.12);
   --navigation-icon-tone: 0.06;
+  --popup-skeleton-base: rgba(114, 138, 176, 0.21);
+  --popup-skeleton-shine: rgba(114, 138, 176, 0.35);
+  --popup-skeleton-subtle-base: rgba(114, 138, 176, 0.13);
+  --popup-skeleton-subtle-shine: rgba(114, 138, 176, 0.24);
   display: flex;
   width: 100%;
   height: 100%;
@@ -119,11 +130,129 @@ html[data-surface='sidepanel'] body {
 }
 
 .popup-brand {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 7px;
   margin-bottom: 30px;
+}
+
+.popup-brand-logo-wrap,
+.sidepanel-brand-logo-wrap {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+}
+
+.brand-seasonal-accent {
+  display: none;
+  position: absolute;
+  pointer-events: none;
+  transition: transform 320ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.brand-seasonal-accent.is-winter {
+  --seasonal-crystal-halo: rgba(248, 251, 255, 0.92);
+  --seasonal-crystal-stroke: #5ea8ff;
+  --seasonal-crystal-core: #45d1c0;
+  --seasonal-star-lavender: #a986fa;
+  --seasonal-star-pink: #ff85a2;
+  filter: drop-shadow(0 1px 2px rgba(94, 168, 255, 0.2));
+  transform: rotate(8deg);
+  transform-origin: 48% 54%;
+}
+
+.brand-seasonal-accent.is-christmas {
+  --seasonal-tree-lower: #43c6b4;
+  --seasonal-tree-upper: #64dfce;
+  --seasonal-tree-star: #ffd25a;
+  filter: drop-shadow(0 1px 2px rgba(67, 198, 180, 0.24));
+  transform: rotate(6deg);
+  transform-origin: 50% 82%;
+}
+
+.brand-seasonal-accent.is-newYear {
+  --seasonal-ny-primary: #ff7e9e;
+  --seasonal-ny-secondary: #a784fa;
+  --seasonal-ny-mint: #45d2c0;
+  filter: drop-shadow(0 1px 2px rgba(167, 132, 250, 0.22));
+  transform: rotate(6deg);
+  transform-origin: 50% 50%;
+}
+
+.brand-seasonal-accent.is-springFestival {
+  --seasonal-sf-pink: #ff7a9a;
+  --seasonal-sf-cream: #ffd166;
+  --seasonal-sf-mint: #48d2c0;
+  filter: drop-shadow(0 1px 2px rgba(255, 122, 154, 0.24));
+  transform: rotate(5deg);
+  transform-origin: 50% 55%;
+}
+
+.brand-seasonal-accent.is-lanternFestival {
+  --seasonal-lf-peach: #ff8092;
+  --seasonal-lf-cream: #f9c75e;
+  --seasonal-lf-glow: #ffe396;
+  filter: drop-shadow(0 1px 3px rgba(255, 128, 146, 0.24));
+  transform: rotate(5deg);
+  transform-origin: 50% 12%;
+}
+
+html[data-seasonal='winter'] .brand-seasonal-accent.is-winter,
+html[data-seasonal='christmas'] .brand-seasonal-accent.is-christmas,
+html[data-seasonal='newYear'] .brand-seasonal-accent.is-newYear,
+html[data-seasonal='springFestival'] .brand-seasonal-accent.is-springFestival,
+html[data-seasonal='lanternFestival'] .brand-seasonal-accent.is-lanternFestival {
+  display: block;
+}
+
+.popup-brand-logo-wrap .brand-seasonal-accent {
+  top: -7px;
+  right: -8px;
+  width: 19px;
+  height: 19px;
+}
+
+.popup-brand-logo-wrap .brand-seasonal-accent.is-winter {
+  top: -6px;
+  right: -7px;
+  width: 17px;
+  height: 17px;
+}
+
+.sidepanel-brand-logo-wrap .brand-seasonal-accent {
+  top: -6px;
+  right: -7px;
+  width: 16px;
+  height: 16px;
+}
+
+.sidepanel-brand-logo-wrap .brand-seasonal-accent.is-winter {
+  top: -5px;
+  right: -6px;
+  width: 15px;
+  height: 15px;
+}
+
+.popup-brand:hover .brand-seasonal-accent.is-winter,
+.sidepanel-brand:hover .brand-seasonal-accent.is-winter,
+.popup-brand:hover .brand-seasonal-accent.is-newYear,
+.sidepanel-brand:hover .brand-seasonal-accent.is-newYear,
+.popup-brand:hover .brand-seasonal-accent.is-springFestival,
+.sidepanel-brand:hover .brand-seasonal-accent.is-springFestival {
+  transform: rotate(22deg) scale(1.07);
+}
+
+.popup-brand:hover .brand-seasonal-accent.is-christmas,
+.sidepanel-brand:hover .brand-seasonal-accent.is-christmas {
+  transform: rotate(18deg) translateY(-1px) scale(1.05);
+}
+
+.popup-brand:hover .brand-seasonal-accent.is-lanternFestival,
+.sidepanel-brand:hover .brand-seasonal-accent.is-lanternFestival {
+  transform: rotate(-8deg) scale(1.05);
 }
 
 .popup-brand-logo {
@@ -132,17 +261,99 @@ html[data-surface='sidepanel'] body {
   height: 38px;
 }
 
+.brand-handwritten-wordmark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  line-height: 1;
+}
+
+.brand-handwritten-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+}
+
+.brand-handwritten-svg {
+  display: block;
+  overflow: visible;
+}
+
+@keyframes brand-handwritten-draw {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 1.04;
+  }
+
+  6% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes brand-handwritten-dot {
+  0% {
+    opacity: 0;
+    stroke-dashoffset: 1.04;
+  }
+
+  30% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
+.brand-handwritten-stroke {
+  stroke-dasharray: 1 2;
+  stroke-dashoffset: 1.04;
+  opacity: 0;
+  animation: brand-handwritten-draw var(--stroke-duration, 160ms) cubic-bezier(.38, .08, .24, 1) var(--stroke-delay, 0ms) both;
+}
+
+.brand-handwritten-stroke.is-dot {
+  animation-name: brand-handwritten-dot;
+  animation-timing-function: cubic-bezier(.22, 1, .36, 1);
+}
+
+.brand-handwritten-stroke.is-static {
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+  opacity: 1;
+  animation: none;
+}
+
 .popup-brand-name {
+  --brand-ink-start: #1454cc;
+  --brand-ink-mid: #236df4;
+  --brand-ink-end: #1c92e6;
   color: #1760d9;
-  font-size: 15px;
-  font-weight: 600;
-  letter-spacing: -0.3px;
+}
+
+.popup-brand-name .brand-handwritten-svg {
+  width: 104px;
+  height: 21px;
 }
 
 .popup-navigation {
   --navigation-selection-duration: 220ms;
   --navigation-item-duration: 160ms;
   position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -158,10 +369,10 @@ html[data-surface='sidepanel'] body {
   top: 0;
   left: 0;
   pointer-events: none;
-  background: linear-gradient(90deg, rgba(242, 247, 255, 0.92) 0%, rgba(255, 255, 255, 0.82) 100%);
-  border: 0.5px solid rgba(33, 103, 243, 0.16);
+  background: linear-gradient(90deg, rgba(246, 250, 255, 0.96) 0%, #ffffff 100%);
+  border: 0.5px solid rgba(33, 103, 243, 0.12);
   border-radius: 20px;
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.88);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.92);
 }
 
 .popup-navigation-selection-wash {
@@ -181,10 +392,10 @@ html[data-surface='sidepanel'] body {
   border-radius: 50%;
   background: radial-gradient(
     circle at 50% 50%,
-    rgba(33, 103, 243, 0.18) 0%,
-    rgba(33, 103, 243, 0.1) 42%,
-    rgba(33, 103, 243, 0.04) 74%,
-    rgba(33, 103, 243, 0) 100%
+    rgba(33, 103, 243, 0.1) 0%,
+    rgba(33, 103, 243, 0.045) 36%,
+    rgba(33, 103, 243, 0.012) 62%,
+    rgba(33, 103, 243, 0) 78%
   );
   content: '';
   transform: translate3d(-50%, -50%, 0) scale3d(1, 1, 1);
@@ -323,11 +534,91 @@ html[data-surface='sidepanel'] body {
 }
 
 .popup-content {
+  --popup-tab-transition-duration: 0.3s;
+  --popup-tab-exit-duration: 0.18s;
+  --popup-tab-title-distance: 18px;
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   height: 100%;
   background: var(--popup-content-background);
   overflow: hidden;
+}
+
+.popup-tab-pane {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 1;
+  transition: opacity var(--popup-tab-transition-duration) ease;
+}
+
+.popup-tab-pane.is-active {
+  z-index: 1;
+  opacity: 1;
+}
+
+.popup-tab-pane.is-entering {
+  z-index: 1;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.popup-tab-pane.is-exiting {
+  z-index: 0;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+  transition-duration: var(--popup-tab-exit-duration);
+}
+
+.popup-tab-pane.is-cached {
+  z-index: 0;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  contain: layout style paint;
+}
+
+@keyframes popup-tab-title-enter-from-right {
+  from {
+    opacity: 0.2;
+    transform: translate3d(var(--popup-tab-title-distance), 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes popup-tab-title-enter-from-left {
+  from {
+    opacity: 0.2;
+    transform: translate3d(calc(-1 * var(--popup-tab-title-distance)), 0, 0);
+  }
+
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.popup-tab-pane[data-animate-title] .page-header-copy,
+.popup-tab-pane[data-animate-pane] > .popup-screen {
+  will-change: transform, opacity;
+}
+
+.popup-tab-pane[data-animate-title='from-right'] .page-header-copy,
+.popup-tab-pane[data-animate-pane='from-right'] > .popup-screen {
+  animation: popup-tab-title-enter-from-right var(--popup-tab-transition-duration) cubic-bezier(.25, .8, .25, 1) both;
+}
+
+.popup-tab-pane[data-animate-title='from-left'] .page-header-copy,
+.popup-tab-pane[data-animate-pane='from-left'] > .popup-screen {
+  animation: popup-tab-title-enter-from-left var(--popup-tab-transition-duration) cubic-bezier(.25, .8, .25, 1) both;
 }
 
 .surface-sidepanel {
@@ -344,9 +635,12 @@ html[data-surface='sidepanel'] body {
   width: 100%;
   background: #f8fafc;
   border-bottom: 0.5px solid rgba(58, 84, 125, 0.12);
+  overflow: hidden;
 }
 
 .sidepanel-header-main {
+  position: relative;
+  z-index: 1;
   display: flex;
   align-items: center;
   justify-content: flex-start;
@@ -363,11 +657,19 @@ html[data-surface='sidepanel'] body {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 10px;
+  gap: 9px;
   color: #172033;
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: -0.35px;
+}
+
+.sidepanel-brand-name {
+  --brand-ink-start: #1545a8;
+  --brand-ink-mid: #2167f3;
+  --brand-ink-end: #1989dc;
+}
+
+.sidepanel-brand-name .brand-handwritten-svg {
+  width: 118px;
+  height: 24px;
 }
 
 .sidepanel-brand-logo {
@@ -429,7 +731,18 @@ html[data-surface='sidepanel'] body {
   color: #1763e8;
 }
 
+.ant-message.ant-message .ant-message-notice-wrapper .ant-message-notice-content,
+.ant-message-notice-pure-panel.ant-message-notice-pure-panel .ant-message-notice-content {
+  border-radius: 12px;
+}
+
 @supports (corner-shape: squircle) {
+  .ant-message.ant-message .ant-message-notice-wrapper .ant-message-notice-content,
+  .ant-message-notice-pure-panel.ant-message-notice-pure-panel .ant-message-notice-content {
+    border-radius: 18px;
+    corner-shape: squircle;
+  }
+
   .popup-navigation-selection,
   .settings-tab-slider {
     corner-shape: squircle;
@@ -556,11 +869,282 @@ html[data-surface='sidepanel'] body {
   background: #2167f3;
 }
 
-.popup-tab-loading {
+@keyframes popup-skeleton-shimmer {
+  from {
+    background-position: 100% 50%;
+  }
+
+  to {
+    background-position: 0 50%;
+  }
+}
+
+.popup-skeleton-block {
+  display: block;
+  flex: none;
+  border-radius: 6px;
+  background: linear-gradient(
+    90deg,
+    var(--popup-skeleton-base) 25%,
+    var(--popup-skeleton-shine) 37%,
+    var(--popup-skeleton-base) 63%
+  );
+  background-size: 400% 100%;
+  animation: popup-skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+.popup-skeleton-block.is-subtle {
+  background: linear-gradient(
+    90deg,
+    var(--popup-skeleton-subtle-base) 25%,
+    var(--popup-skeleton-subtle-shine) 37%,
+    var(--popup-skeleton-subtle-base) 63%
+  );
+  background-size: 400% 100%;
+}
+
+.popup-skeleton-subtitle {
+  display: inline-block;
+  width: 128px;
+  height: 12px;
+  border-radius: 6px;
+  vertical-align: -1px;
+}
+
+.popup-skeleton-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex: 0 0 auto;
+  gap: 18px;
+  min-height: 54px;
+  margin-bottom: 12px;
+}
+
+.popup-skeleton-header-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 2px;
+}
+
+.popup-skeleton-heading {
+  width: 88px;
+  height: 22px;
+  border-radius: 7px;
+}
+
+.popup-skeleton-header-actions {
   display: flex;
   align-items: center;
+  gap: 7px;
+  flex: none;
+}
+
+.popup-skeleton-input-shell {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: 152px;
+  height: 34px;
+  padding: 0 11px;
+  background: #fff;
+  border: 0.5px solid #dce2ec;
+  border-radius: 16px;
+}
+
+.popup-skeleton-input-icon {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+}
+
+.popup-skeleton-input-text {
+  width: 68px;
+  height: 11px;
+  border-radius: 5px;
+}
+
+.popup-skeleton-btn-shell {
+  display: inline-flex;
+  align-items: center;
   justify-content: center;
-  height: 100%;
+  width: 82px;
+  height: 34px;
+  background: #fff;
+  border: 0.5px solid #dce2ec;
+  border-radius: 16px;
+}
+
+.popup-skeleton-btn-shell.is-primary {
+  background: rgba(33, 103, 243, 0.12);
+  border-color: rgba(33, 103, 243, 0.22);
+}
+
+.popup-skeleton-btn-text {
+  width: 52px;
+  height: 12px;
+  border-radius: 5px;
+}
+
+.popup-skeleton-btn-shell.is-primary .popup-skeleton-btn-text {
+  background: linear-gradient(
+    90deg,
+    rgba(33, 103, 243, 0.22) 25%,
+    rgba(33, 103, 243, 0.38) 37%,
+    rgba(33, 103, 243, 0.22) 63%
+  );
+  background-size: 400% 100%;
+}
+
+.tab-group.is-skeleton,
+.bookmarks-section.is-skeleton,
+.bookmark-folder.is-skeleton {
+  pointer-events: none;
+}
+
+.tab-skeleton-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+
+.popup-skeleton-section-icon {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+}
+
+.popup-skeleton-section-title {
+  width: 58px;
+  height: 12px;
+  border-radius: 5px;
+}
+
+.popup-skeleton-folder-icon {
+  width: 15px;
+  height: 13px;
+  border-radius: 4px;
+}
+
+.tab-skeleton-group-title {
+  height: 14px;
+  border-radius: 6px;
+}
+
+.tab-skeleton-group-count {
+  width: 21px;
+  height: 20px;
+  border-radius: 999px;
+}
+
+.tab-skeleton-favicon {
+  width: 25px;
+  height: 25px;
+  border-radius: 9px;
+  background: linear-gradient(
+    90deg,
+    rgba(102, 128, 170, 0.23) 25%,
+    rgba(102, 128, 170, 0.38) 37%,
+    rgba(102, 128, 170, 0.23) 63%
+  );
+  background-size: 400% 100%;
+}
+
+.tab-skeleton-badge {
+  width: 32px;
+  height: 18px;
+  border-radius: 12px;
+  border: 0.5px solid rgba(33, 103, 243, 0.2);
+  background: linear-gradient(
+    90deg,
+    rgba(33, 103, 243, 0.13) 25%,
+    rgba(33, 103, 243, 0.26) 37%,
+    rgba(33, 103, 243, 0.13) 63%
+  );
+  background-size: 400% 100%;
+}
+
+.tab-skeleton-row-title {
+  width: var(--sk-title-w, 132px);
+  height: 13px;
+  border-radius: 6px;
+}
+
+.tab-skeleton-row-domain {
+  width: var(--sk-domain-w, 88px);
+  height: 10px;
+  border-radius: 5px;
+}
+
+.surface-sidepanel .popup-skeleton-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px 7px;
+  min-height: 0;
+}
+
+.surface-sidepanel .popup-skeleton-header-copy {
+  flex-direction: row;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  padding-top: 0;
+}
+
+.surface-sidepanel .popup-skeleton-heading {
+  width: 80px;
+  height: 20px;
+}
+
+.surface-sidepanel .popup-skeleton-header-actions {
+  display: contents;
+}
+
+.surface-sidepanel .popup-skeleton-input-shell {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+  height: 36px;
+}
+
+.surface-sidepanel .popup-skeleton-btn-shell:not(.is-primary) {
+  grid-column: 2;
+  grid-row: 1;
+  width: 68px;
+  background: transparent;
+  border-color: transparent;
+}
+
+.surface-sidepanel .popup-skeleton-btn-shell.is-primary {
+  grid-column: 3;
+  grid-row: 1;
+  width: 78px;
+}
+
+.surface-sidepanel .tab-row.is-skeleton .tab-copy,
+.surface-sidepanel .bookmark-item-row.is-skeleton .bookmark-item-copy {
+  gap: 6px;
+}
+
+.surface-sidepanel .tab-skeleton-row-title {
+  width: var(--sk-side-title-w, 54%);
+}
+
+.surface-sidepanel .tab-skeleton-row-domain {
+  width: var(--sk-side-domain-w, 76%);
+}
+
+@supports (corner-shape: squircle) {
+  :where(
+    .popup-skeleton-input-shell,
+    .popup-skeleton-btn-shell,
+    .tab-skeleton-favicon,
+    .tab-skeleton-badge
+  ) {
+    corner-shape: squircle;
+  }
 }
 
 .screen-scroll {
@@ -577,8 +1161,479 @@ html[data-surface='sidepanel'] body {
   --popup-content-background: #101722;
   --popup-card-border: rgba(131, 176, 255, 0.12);
   --navigation-icon-tone: 0.1;
+  --popup-skeleton-base: rgba(148, 176, 218, 0.19);
+  --popup-skeleton-shine: rgba(148, 176, 218, 0.33);
+  --popup-skeleton-subtle-base: rgba(148, 176, 218, 0.11);
+  --popup-skeleton-subtle-shine: rgba(148, 176, 218, 0.22);
   color: #edf2ff;
   background: #0f1724;
+}
+
+.is-dark .popup-skeleton-input-shell {
+  background: #151f2d;
+  border-color: #263345;
+}
+
+.is-dark .popup-skeleton-btn-shell {
+  background: #162235;
+  border-color: #34445a;
+}
+
+.is-dark .popup-skeleton-btn-shell.is-primary {
+  background: rgba(58, 126, 255, 0.2);
+  border-color: rgba(102, 158, 255, 0.3);
+}
+
+.is-dark .tab-skeleton-favicon {
+  background: linear-gradient(
+    90deg,
+    rgba(138, 168, 212, 0.22) 25%,
+    rgba(138, 168, 212, 0.36) 37%,
+    rgba(138, 168, 212, 0.22) 63%
+  );
+  background-size: 400% 100%;
+}
+
+.is-dark .tab-skeleton-badge {
+  border-color: rgba(110, 165, 255, 0.28);
+  background: linear-gradient(
+    90deg,
+    rgba(64, 134, 255, 0.2) 25%,
+    rgba(64, 134, 255, 0.35) 37%,
+    rgba(64, 134, 255, 0.2) 63%
+  );
+  background-size: 400% 100%;
+}
+
+/* Seasonal top aurora wash, subtle watermark & bottom-left periodic holiday stages (Macaron pastel palette) */
+html[data-seasonal] .popup-sidebar::before {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 0;
+  height: 158px;
+  pointer-events: none;
+  background:
+    radial-gradient(125% 96px at 16% 0%, rgba(122, 188, 255, 0.14) 0%, rgba(176, 146, 255, 0.08) 54%, rgba(176, 146, 255, 0) 100%),
+    radial-gradient(85% 68px at 90% 6%, rgba(255, 146, 178, 0.11) 0%, rgba(255, 146, 178, 0) 100%);
+  content: '';
+}
+
+html[data-seasonal='christmas'] .popup-sidebar::before {
+  background:
+    radial-gradient(125% 96px at 16% 0%, rgba(92, 222, 204, 0.14) 0%, rgba(255, 214, 112, 0.08) 54%, rgba(255, 214, 112, 0) 100%),
+    radial-gradient(90% 72px at 90% 6%, rgba(255, 142, 176, 0.12) 0%, rgba(255, 142, 176, 0) 100%);
+}
+
+html[data-seasonal='newYear'] .popup-sidebar::before {
+  background:
+    radial-gradient(125% 96px at 18% 0%, rgba(176, 142, 255, 0.14) 0%, rgba(255, 138, 174, 0.09) 56%, rgba(255, 138, 174, 0) 100%),
+    radial-gradient(85% 70px at 88% 6%, rgba(92, 222, 204, 0.12) 0%, rgba(92, 222, 204, 0) 100%);
+}
+
+html[data-seasonal='springFestival'] .popup-sidebar::before {
+  background:
+    radial-gradient(125% 98px at 18% 0%, rgba(255, 132, 168, 0.14) 0%, rgba(255, 212, 112, 0.09) 54%, rgba(255, 212, 112, 0) 100%),
+    radial-gradient(90% 72px at 90% 6%, rgba(96, 222, 204, 0.12) 0%, rgba(96, 222, 204, 0) 100%);
+}
+
+html[data-seasonal='lanternFestival'] .popup-sidebar::before {
+  background:
+    radial-gradient(125% 98px at 20% 0%, rgba(255, 152, 134, 0.14) 0%, rgba(255, 132, 162, 0.08) 54%, rgba(255, 132, 162, 0) 100%),
+    radial-gradient(90% 72px at 88% 8%, rgba(255, 214, 118, 0.14) 0%, rgba(255, 214, 118, 0) 100%);
+}
+
+html[data-seasonal='winter'] .popup-sidebar::after,
+html[data-seasonal='christmas'] .popup-sidebar::after,
+html[data-seasonal='newYear'] .popup-sidebar::after {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 0;
+  height: 146px;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 146' fill='none'%3E%3Cg stroke='%2368aeff' stroke-opacity='0.26' stroke-width='0.9' stroke-linecap='round'%3E%3Cpath d='M18 14v10M13.7 16.5l8.6 5M22.3 16.5l-8.6 5'/%3E%3Cpath d='M114 54v8M110.5 56l7 4M117.5 56l-7 4'/%3E%3C/g%3E%3Cpath d='M112 16l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7.7-1.9Z' fill='%23a986fa' fill-opacity='0.34'/%3E%3Ccircle cx='22' cy='68' r='1.15' fill='%234ad3c0' fill-opacity='0.32'/%3E%3Ccircle cx='106' cy='28' r='0.95' fill='%23ff85a2' fill-opacity='0.28'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 132px 146px;
+  content: '';
+}
+
+html[data-seasonal='springFestival'] .popup-sidebar::after,
+html[data-seasonal='lanternFestival'] .popup-sidebar::after {
+  position: absolute;
+  inset: 0 0 auto 0;
+  z-index: 0;
+  height: 146px;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 146' fill='none'%3E%3Cpath d='M111 15l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8.8-2.1Z' fill='%23ff82a0' fill-opacity='0.36'/%3E%3Cpath d='M19 18l.65 1.7 1.7.65-1.7.65-.65 1.7-.65-1.7-1.7-.65 1.7-.65.65-1.7Z' fill='%23f7be52' fill-opacity='0.36'/%3E%3Ccircle cx='115' cy='56' r='1.2' fill='%2348d2c0' fill-opacity='0.3'/%3E%3Ccircle cx='21' cy='66' r='1.1' fill='%23b18cff' fill-opacity='0.28'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 132px 146px;
+  content: '';
+}
+
+html[data-seasonal] .sidepanel-header::before {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(65% 92px at 10% 0%, rgba(122, 188, 255, 0.13) 0%, rgba(176, 146, 255, 0.08) 56%, rgba(176, 146, 255, 0) 100%),
+    radial-gradient(45% 74px at 86% 0%, rgba(255, 146, 178, 0.1) 0%, rgba(255, 146, 178, 0) 100%);
+  content: '';
+}
+
+html[data-seasonal='christmas'] .sidepanel-header::before {
+  background:
+    radial-gradient(65% 92px at 10% 0%, rgba(92, 222, 204, 0.13) 0%, rgba(255, 214, 112, 0.07) 56%, rgba(255, 214, 112, 0) 100%),
+    radial-gradient(45% 74px at 86% 0%, rgba(255, 142, 176, 0.11) 0%, rgba(255, 142, 176, 0) 100%);
+}
+
+html[data-seasonal='newYear'] .sidepanel-header::before {
+  background:
+    radial-gradient(65% 92px at 12% 0%, rgba(176, 142, 255, 0.13) 0%, rgba(255, 138, 174, 0.08) 56%, rgba(255, 138, 174, 0) 100%),
+    radial-gradient(45% 74px at 86% 0%, rgba(92, 222, 204, 0.11) 0%, rgba(92, 222, 204, 0) 100%);
+}
+
+html[data-seasonal='springFestival'] .sidepanel-header::before {
+  background:
+    radial-gradient(65% 92px at 12% 0%, rgba(255, 132, 168, 0.13) 0%, rgba(255, 212, 112, 0.08) 56%, rgba(255, 212, 112, 0) 100%),
+    radial-gradient(45% 74px at 86% 0%, rgba(96, 222, 204, 0.11) 0%, rgba(96, 222, 204, 0) 100%);
+}
+
+html[data-seasonal='lanternFestival'] .sidepanel-header::before {
+  background:
+    radial-gradient(65% 92px at 12% 0%, rgba(255, 152, 134, 0.13) 0%, rgba(255, 132, 162, 0.07) 56%, rgba(255, 132, 162, 0) 100%),
+    radial-gradient(45% 74px at 86% 0%, rgba(255, 214, 118, 0.13) 0%, rgba(255, 214, 118, 0) 100%);
+}
+
+html[data-seasonal='winter'] .sidepanel-header::after,
+html[data-seasonal='christmas'] .sidepanel-header::after,
+html[data-seasonal='newYear'] .sidepanel-header::after {
+  position: absolute;
+  top: 0;
+  right: 54px;
+  z-index: 0;
+  width: 140px;
+  height: 64px;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 64' fill='none'%3E%3Cg stroke='%2368aeff' stroke-opacity='0.24' stroke-width='0.9' stroke-linecap='round'%3E%3Cpath d='M98 14v9M94.1 16.25l7.8 4.5M101.9 16.25l-7.8 4.5'/%3E%3Cpath d='M42 40v6.4M39.2 41.6l5.6 3.2M44.8 41.6l-5.6 3.2'/%3E%3C/g%3E%3Cpath d='M122 22l.65 1.75 1.75.65-1.75.65-.65 1.75-.65-1.75-1.75-.65 1.75-.65.65-1.75Z' fill='%23a986fa' fill-opacity='0.32'/%3E%3Ccircle cx='70' cy='18' r='1.05' fill='%234ad3c0' fill-opacity='0.3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 140px 64px;
+  content: '';
+}
+
+html[data-seasonal='springFestival'] .sidepanel-header::after,
+html[data-seasonal='lanternFestival'] .sidepanel-header::after {
+  position: absolute;
+  top: 0;
+  right: 54px;
+  z-index: 0;
+  width: 140px;
+  height: 64px;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 64' fill='none'%3E%3Cpath d='M118 20l.75 1.9 1.9.75-1.9.75-.75 1.9-.75-1.9-1.9-.75 1.9-.75.75-1.9Z' fill='%23ff82a0' fill-opacity='0.34'/%3E%3Cpath d='M82 15l.6 1.55 1.55.6-1.55.6-.6 1.55-.6-1.55-1.55-.6 1.55-.6.6-1.55Z' fill='%23f7be52' fill-opacity='0.32'/%3E%3Ccircle cx='52' cy='40' r='1.1' fill='%2348d2c0' fill-opacity='0.3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-size: 140px 64px;
+  content: '';
+}
+
+/* Shared bottom-left corner stage geometry */
+.seasonal-corner-stage {
+  display: none;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.seasonal-corner-stage.is-sidebar {
+  z-index: 2;
+  width: 100%;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 91%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 91%, transparent 100%);
+}
+
+.seasonal-corner-stage.is-sidepanel {
+  z-index: 15;
+  width: 172px;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 74%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 7%, #000 74%, transparent 100%);
+}
+
+/* Minimalist high-DPI luminous canvas stage ('christmas', 'newYear', 'springFestival') */
+.seasonal-canvas-stage {
+  display: block;
+  height: 136px;
+}
+
+.seasonal-canvas-stage.is-sidebar {
+  -webkit-mask-image:
+    linear-gradient(180deg, transparent 0%, #000 18%, #000 100%),
+    linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(180deg, transparent 0%, #000 18%, #000 100%),
+    linear-gradient(90deg, #000 0%, #000 92%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.seasonal-canvas-stage.is-sidepanel {
+  width: 168px;
+  -webkit-mask-image:
+    linear-gradient(180deg, transparent 0%, #000 18%, #000 100%),
+    linear-gradient(90deg, #000 0%, #000 72%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(180deg, transparent 0%, #000 18%, #000 100%),
+    linear-gradient(90deg, #000 0%, #000 72%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.seasonal-canvas-element {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.seasonal-canvas-ambient {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 22px;
+  background: radial-gradient(88% 22px at 44% 100%, rgba(142, 198, 255, 0.2) 0%, rgba(142, 198, 255, 0) 100%);
+}
+
+.seasonal-canvas-stage.is-christmas .seasonal-canvas-ambient {
+  background: radial-gradient(88% 22px at 48% 100%, rgba(92, 222, 204, 0.2) 0%, rgba(92, 222, 204, 0) 100%);
+}
+
+.seasonal-canvas-stage.is-newYear .seasonal-canvas-ambient {
+  background: radial-gradient(88% 22px at 46% 100%, rgba(182, 148, 255, 0.2) 0%, rgba(182, 148, 255, 0) 100%);
+}
+
+.seasonal-canvas-stage.is-springFestival .seasonal-canvas-ambient {
+  background: radial-gradient(88% 22px at 46% 100%, rgba(255, 138, 174, 0.19) 0%, rgba(255, 138, 174, 0) 100%);
+}
+
+/* Lantern Festival floating Kongming sky lanterns ('lanternFestival' - preserved intact) */
+.lantern-festival-stage {
+  height: 136px;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 100%) !important;
+  mask-image: linear-gradient(180deg, transparent 0%, #000 22%, #000 100%) !important;
+}
+
+html[data-seasonal='lanternFestival'] .lantern-festival-stage {
+  display: block;
+}
+
+.lantern-warm-mist {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 24px;
+  background: radial-gradient(88% 24px at 46% 100%, rgba(255, 152, 136, 0.22) 0%, rgba(255, 152, 136, 0) 100%);
+}
+
+@keyframes sky-lantern-ascend {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 36px, 0) scale(0.92);
+  }
+  4% {
+    opacity: 0.96;
+  }
+  25% {
+    opacity: 0.94;
+    transform: translate3d(6px, -74px, 0) scale(1);
+  }
+  31% {
+    opacity: 0;
+    transform: translate3d(9px, -104px, 0) scale(0.95);
+  }
+  31.01%,
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 36px, 0) scale(0.92);
+  }
+}
+
+@keyframes sky-lantern-gentle-sway {
+  0%,
+  100% {
+    transform: translate3d(-2.5px, 0, 0) rotate(-3deg);
+  }
+  50% {
+    transform: translate3d(2.5px, 0, 0) rotate(3deg);
+  }
+}
+
+.floating-sky-lantern {
+  position: absolute;
+  bottom: 4px;
+  will-change: transform, opacity;
+}
+
+.floating-sky-lantern.is-primary {
+  left: 26px;
+  animation: sky-lantern-ascend 20s ease-in-out 0.8s infinite both;
+}
+
+.floating-sky-lantern.is-secondary {
+  left: 74px;
+  bottom: 10px;
+  animation: sky-lantern-ascend 20s ease-in-out 2s infinite both;
+}
+
+.floating-sky-lantern.is-distant {
+  left: 52px;
+  bottom: 18px;
+  animation: sky-lantern-ascend 20s ease-in-out 3.1s infinite both;
+}
+
+.floating-sky-lantern-sway {
+  will-change: transform;
+  animation: sky-lantern-gentle-sway 3.2s ease-in-out infinite;
+}
+
+/* Dark-mode overrides for all seasonal accents & stages (Macaron pastel palette) */
+.is-dark .brand-seasonal-accent.is-winter {
+  --seasonal-crystal-halo: rgba(16, 23, 34, 0.88);
+  --seasonal-crystal-stroke: #94cbff;
+  --seasonal-crystal-core: #6ce8d6;
+  --seasonal-star-lavender: #c8b2ff;
+  --seasonal-star-pink: #ffa2bc;
+  filter: drop-shadow(0 1px 3px rgba(148, 203, 255, 0.28));
+}
+
+.is-dark .brand-seasonal-accent.is-christmas {
+  --seasonal-tree-lower: #52d7c4;
+  --seasonal-tree-upper: #7df0de;
+  --seasonal-tree-star: #ffe07d;
+  filter: drop-shadow(0 1px 3px rgba(96, 232, 214, 0.3));
+}
+
+.is-dark .brand-seasonal-accent.is-newYear {
+  --seasonal-ny-primary: #ff98b4;
+  --seasonal-ny-secondary: #c5adff;
+  --seasonal-ny-mint: #6be8d6;
+  filter: drop-shadow(0 1px 3px rgba(197, 173, 255, 0.3));
+}
+
+.is-dark .brand-seasonal-accent.is-springFestival {
+  --seasonal-sf-pink: #ff94b0;
+  --seasonal-sf-cream: #ffe084;
+  --seasonal-sf-mint: #6eead8;
+  filter: drop-shadow(0 1px 3px rgba(255, 148, 176, 0.3));
+}
+
+.is-dark .brand-seasonal-accent.is-lanternFestival {
+  --seasonal-lf-peach: #ff98a8;
+  --seasonal-lf-cream: #ffe08a;
+  --seasonal-lf-glow: #fff0b3;
+  filter: drop-shadow(0 1px 4px rgba(255, 152, 168, 0.36));
+}
+
+.is-dark .seasonal-canvas-ambient {
+  background: radial-gradient(88% 22px at 44% 100%, rgba(148, 203, 255, 0.16) 0%, rgba(148, 203, 255, 0) 100%);
+}
+
+.is-dark .seasonal-canvas-stage.is-christmas .seasonal-canvas-ambient {
+  background: radial-gradient(88% 22px at 48% 100%, rgba(104, 232, 214, 0.17) 0%, rgba(104, 232, 214, 0) 100%);
+}
+
+.is-dark .seasonal-canvas-stage.is-newYear .seasonal-canvas-ambient {
+  background: radial-gradient(88% 22px at 46% 100%, rgba(197, 173, 255, 0.17) 0%, rgba(197, 173, 255, 0) 100%);
+}
+
+.is-dark .seasonal-canvas-stage.is-springFestival .seasonal-canvas-ambient {
+  background: radial-gradient(88% 22px at 46% 100%, rgba(255, 152, 180, 0.16) 0%, rgba(255, 152, 180, 0) 100%);
+}
+
+.is-dark .lantern-warm-mist {
+  background: radial-gradient(88% 24px at 46% 100%, rgba(255, 164, 152, 0.18) 0%, rgba(255, 164, 152, 0) 100%);
+}
+
+html[data-seasonal='winter'] .is-dark .popup-sidebar::before {
+  background:
+    radial-gradient(125% 100px at 16% 0%, rgba(136, 198, 255, 0.15) 0%, rgba(188, 162, 255, 0.1) 52%, rgba(188, 162, 255, 0) 100%),
+    radial-gradient(85% 70px at 90% 6%, rgba(255, 158, 188, 0.11) 0%, rgba(255, 158, 188, 0) 100%);
+}
+
+html[data-seasonal='christmas'] .is-dark .popup-sidebar::before {
+  background:
+    radial-gradient(125% 100px at 16% 0%, rgba(102, 232, 214, 0.15) 0%, rgba(255, 224, 132, 0.08) 54%, rgba(255, 224, 132, 0) 100%),
+    radial-gradient(90% 72px at 90% 6%, rgba(255, 156, 184, 0.12) 0%, rgba(255, 156, 184, 0) 100%);
+}
+
+html[data-seasonal='newYear'] .is-dark .popup-sidebar::before {
+  background:
+    radial-gradient(125% 100px at 18% 0%, rgba(192, 164, 255, 0.15) 0%, rgba(255, 154, 184, 0.1) 56%, rgba(255, 154, 184, 0) 100%),
+    radial-gradient(85% 70px at 88% 6%, rgba(104, 232, 214, 0.12) 0%, rgba(104, 232, 214, 0) 100%);
+}
+
+html[data-seasonal='springFestival'] .is-dark .popup-sidebar::before {
+  background:
+    radial-gradient(125% 100px at 18% 0%, rgba(255, 148, 178, 0.15) 0%, rgba(255, 222, 134, 0.09) 54%, rgba(255, 222, 134, 0) 100%),
+    radial-gradient(90% 72px at 90% 6%, rgba(106, 232, 214, 0.12) 0%, rgba(106, 232, 214, 0) 100%);
+}
+
+html[data-seasonal='lanternFestival'] .is-dark .popup-sidebar::before {
+  background:
+    radial-gradient(125% 100px at 20% 0%, rgba(255, 166, 148, 0.15) 0%, rgba(255, 148, 174, 0.09) 54%, rgba(255, 148, 174, 0) 100%),
+    radial-gradient(90% 72px at 88% 8%, rgba(255, 224, 136, 0.14) 0%, rgba(255, 224, 136, 0) 100%);
+}
+
+html[data-seasonal='winter'] .is-dark .popup-sidebar::after,
+html[data-seasonal='christmas'] .is-dark .popup-sidebar::after,
+html[data-seasonal='newYear'] .is-dark .popup-sidebar::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 146' fill='none'%3E%3Cg stroke='%239ecfff' stroke-opacity='0.24' stroke-width='0.9' stroke-linecap='round'%3E%3Cpath d='M18 14v10M13.7 16.5l8.6 5M22.3 16.5l-8.6 5'/%3E%3Cpath d='M114 54v8M110.5 56l7 4M117.5 56l-7 4'/%3E%3C/g%3E%3Cpath d='M112 16l.7 1.9 1.9.7-1.9.7-.7 1.9-.7-1.9-1.9-.7 1.9-.7.7-1.9Z' fill='%23c8b2ff' fill-opacity='0.38'/%3E%3Ccircle cx='22' cy='68' r='1.15' fill='%236ce8d6' fill-opacity='0.34'/%3E%3Ccircle cx='106' cy='28' r='0.95' fill='%23ffa2bc' fill-opacity='0.3'/%3E%3C/svg%3E");
+}
+
+html[data-seasonal='springFestival'] .is-dark .popup-sidebar::after,
+html[data-seasonal='lanternFestival'] .is-dark .popup-sidebar::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 132 146' fill='none'%3E%3Cpath d='M111 15l.8 2.1 2.1.8-2.1.8-.8 2.1-.8-2.1-2.1-.8 2.1-.8.8-2.1Z' fill='%23ffa0ba' fill-opacity='0.42'/%3E%3Cpath d='M19 18l.65 1.7 1.7.65-1.7.65-.65 1.7-.65-1.7-1.7-.65 1.7-.65.65-1.7Z' fill='%23ffe084' fill-opacity='0.4'/%3E%3Ccircle cx='115' cy='56' r='1.2' fill='%236eead8' fill-opacity='0.34'/%3E%3Ccircle cx='21' cy='66' r='1.1' fill='%23c8b2ff' fill-opacity='0.32'/%3E%3C/svg%3E");
+}
+
+html[data-seasonal='winter'] .surface-sidepanel.is-dark .sidepanel-header::before {
+  background:
+    radial-gradient(65% 96px at 10% 0%, rgba(136, 198, 255, 0.14) 0%, rgba(188, 162, 255, 0.1) 56%, rgba(188, 162, 255, 0) 100%),
+    radial-gradient(45% 76px at 86% 0%, rgba(255, 158, 188, 0.1) 0%, rgba(255, 158, 188, 0) 100%);
+}
+
+html[data-seasonal='christmas'] .surface-sidepanel.is-dark .sidepanel-header::before {
+  background:
+    radial-gradient(65% 96px at 10% 0%, rgba(102, 232, 214, 0.14) 0%, rgba(255, 224, 132, 0.08) 56%, rgba(255, 224, 132, 0) 100%),
+    radial-gradient(45% 76px at 86% 0%, rgba(255, 156, 184, 0.11) 0%, rgba(255, 156, 184, 0) 100%);
+}
+
+html[data-seasonal='newYear'] .surface-sidepanel.is-dark .sidepanel-header::before {
+  background:
+    radial-gradient(65% 96px at 12% 0%, rgba(192, 164, 255, 0.14) 0%, rgba(255, 154, 184, 0.09) 56%, rgba(255, 154, 184, 0) 100%),
+    radial-gradient(45% 76px at 86% 0%, rgba(104, 232, 214, 0.11) 0%, rgba(104, 232, 214, 0) 100%);
+}
+
+html[data-seasonal='springFestival'] .surface-sidepanel.is-dark .sidepanel-header::before {
+  background:
+    radial-gradient(65% 96px at 12% 0%, rgba(255, 148, 178, 0.14) 0%, rgba(255, 222, 134, 0.08) 56%, rgba(255, 222, 134, 0) 100%),
+    radial-gradient(45% 76px at 86% 0%, rgba(106, 232, 214, 0.11) 0%, rgba(106, 232, 214, 0) 100%);
+}
+
+html[data-seasonal='lanternFestival'] .surface-sidepanel.is-dark .sidepanel-header::before {
+  background:
+    radial-gradient(65% 96px at 12% 0%, rgba(255, 166, 148, 0.14) 0%, rgba(255, 148, 174, 0.08) 56%, rgba(255, 148, 174, 0) 100%),
+    radial-gradient(45% 76px at 86% 0%, rgba(255, 224, 136, 0.13) 0%, rgba(255, 224, 136, 0) 100%);
+}
+
+html[data-seasonal='winter'] .surface-sidepanel.is-dark .sidepanel-header::after,
+html[data-seasonal='christmas'] .surface-sidepanel.is-dark .sidepanel-header::after,
+html[data-seasonal='newYear'] .surface-sidepanel.is-dark .sidepanel-header::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 64' fill='none'%3E%3Cg stroke='%239ecfff' stroke-opacity='0.22' stroke-width='0.9' stroke-linecap='round'%3E%3Cpath d='M98 14v9M94.1 16.25l7.8 4.5M101.9 16.25l-7.8 4.5'/%3E%3Cpath d='M42 40v6.4M39.2 41.6l5.6 3.2M44.8 41.6l-5.6 3.2'/%3E%3C/g%3E%3Cpath d='M122 22l.65 1.75 1.75.65-1.75.65-.65 1.75-.65-1.75-1.75-.65 1.75-.65.65-1.75Z' fill='%23c8b2ff' fill-opacity='0.36'/%3E%3Ccircle cx='70' cy='18' r='1.05' fill='%236ce8d6' fill-opacity='0.32'/%3E%3C/svg%3E");
+}
+
+html[data-seasonal='springFestival'] .surface-sidepanel.is-dark .sidepanel-header::after,
+html[data-seasonal='lanternFestival'] .surface-sidepanel.is-dark .sidepanel-header::after {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 140 64' fill='none'%3E%3Cpath d='M118 20l.75 1.9 1.9.75-1.9.75-.75 1.9-.75-1.9-1.9-.75 1.9-.75.75-1.9Z' fill='%23ffa0ba' fill-opacity='0.4'/%3E%3Cpath d='M82 15l.6 1.55 1.55.6-1.55.6-.6 1.55-.6-1.55-1.55-.6 1.55-.6.6-1.55Z' fill='%23ffe084' fill-opacity='0.36'/%3E%3Ccircle cx='52' cy='40' r='1.1' fill='%236eead8' fill-opacity='0.32'/%3E%3C/svg%3E");
 }
 
 .is-dark .popup-sidebar {
@@ -599,11 +1654,23 @@ html[data-surface='sidepanel'] body {
   color: #edf2ff;
 }
 
+.surface-sidepanel.is-dark .sidepanel-brand-name {
+  --brand-ink-start: #8ab8ff;
+  --brand-ink-mid: #bdd8ff;
+  --brand-ink-end: #85dcff;
+}
+
 .surface-sidepanel.is-dark .popup-navigation-selection {
   background: rgba(30, 56, 91, 0.42);
 }
 
-.is-dark .popup-brand-name,
+.is-dark .popup-brand-name {
+  --brand-ink-start: #76abff;
+  --brand-ink-mid: #a4c9ff;
+  --brand-ink-end: #7ad7ff;
+  color: #7eb0ff;
+}
+
 .is-dark .popup-navigation-item.is-active {
   color: #7eb0ff;
 }
@@ -645,17 +1712,44 @@ html[data-surface='sidepanel'] body {
 @media (prefers-reduced-motion: reduce) {
   .popup-navigation-selection[data-animate='true'],
   .popup-navigation-item,
-  .navigation-icon-tone {
+  .navigation-icon-tone,
+  .popup-tab-pane,
+  .brand-seasonal-accent {
     transition: none;
   }
 
-  .popup-navigation-selection-wash::before {
+  .popup-navigation-selection-wash::before,
+  .popup-tab-pane[data-animate-title] .page-header-copy,
+  .popup-tab-pane[data-animate-pane] > .popup-screen,
+  .popup-skeleton-block,
+  .floating-sky-lantern,
+  .floating-sky-lantern-sway {
     animation: none;
+  }
+
+  .brand-handwritten-stroke {
+    stroke-dasharray: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+    animation: none;
+  }
+
+  .floating-sky-lantern.is-primary {
+    bottom: 24px;
+    opacity: 0.92;
+  }
+
+  .floating-sky-lantern.is-secondary {
+    bottom: 46px;
+    opacity: 0.85;
+  }
+
+  .floating-sky-lantern.is-distant {
+    display: none;
   }
 }
 
-.is-dark .popup-content,
-.is-dark .popup-screen {
+.is-dark .popup-content {
   background: #101722;
 }
 
@@ -688,7 +1782,11 @@ html[data-surface='sidepanel'] body {
 
   .sidepanel-brand {
     gap: 8px;
-    font-size: 16px;
+  }
+
+  .sidepanel-brand-name .brand-handwritten-svg {
+    width: 108px;
+    height: 22px;
   }
 
   .sidepanel-brand-logo {

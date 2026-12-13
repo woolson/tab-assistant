@@ -15,22 +15,25 @@
 
       body {
         color: #141c2c;
-        background: #fbfcff;
+        background: #f5f7fb;
       }
 
       .popup-boot {
+        --boot-sk-base: rgba(114, 138, 176, 0.21);
+        --boot-sk-shine: rgba(114, 138, 176, 0.35);
+        --boot-sk-subtle-base: rgba(114, 138, 176, 0.13);
+        --boot-sk-subtle-shine: rgba(114, 138, 176, 0.24);
         display: flex;
         box-sizing: border-box;
-        gap: 0;
         width: 100%;
         height: 100%;
-        padding: 0;
         background: #f5f7fb;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       }
 
-      .popup-boot-frame,
-      .popup-boot-frame > * {
+      .popup-boot *,
+      .popup-boot *::before,
+      .popup-boot *::after {
         box-sizing: border-box;
       }
 
@@ -43,65 +46,491 @@
         overflow: hidden;
       }
 
+      @keyframes popup-boot-shimmer {
+        from { background-position: 100% 50%; }
+        to { background-position: 0 50%; }
+      }
+
+      .popup-boot-sk {
+        display: block;
+        flex: none;
+        border-radius: 6px;
+        background: linear-gradient(
+          90deg,
+          var(--boot-sk-base) 25%,
+          var(--boot-sk-shine) 37%,
+          var(--boot-sk-base) 63%
+        );
+        background-size: 400% 100%;
+        animation: popup-boot-shimmer 1.4s ease-in-out infinite;
+      }
+
+      .popup-boot-sk.is-subtle {
+        background: linear-gradient(
+          90deg,
+          var(--boot-sk-subtle-base) 25%,
+          var(--boot-sk-subtle-shine) 37%,
+          var(--boot-sk-subtle-base) 63%
+        );
+        background-size: 400% 100%;
+      }
+
       .popup-boot-sidebar {
+        display: flex;
+        flex-direction: column;
         flex: 0 0 132px;
         width: 132px;
         height: 100%;
+        padding: 12px;
         background: #f8fafc;
         border-right: 0.5px solid rgba(58, 84, 125, 0.12);
       }
 
-      .popup-boot-main {
+      .popup-boot-brand {
         display: flex;
+        flex-direction: column;
         align-items: center;
-        justify-content: center;
+        gap: 7px;
+        margin-bottom: 30px;
+      }
+
+      .popup-boot-brand img {
+        display: block;
+        width: 38px;
+        height: 38px;
+      }
+
+      .popup-boot-brand span {
+        color: #1760d9;
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: -0.3px;
+      }
+
+      .popup-boot-nav {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .popup-boot-nav-item {
+        position: relative;
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr);
+        align-items: center;
+        gap: 7px;
+        width: 100%;
+        height: 42px;
+        padding: 0 12px;
+        border-radius: 20px;
+      }
+
+      .popup-boot-nav-item.is-active {
+        background: linear-gradient(90deg, rgba(242, 247, 255, 0.92) 0%, rgba(255, 255, 255, 0.82) 100%);
+        border: 0.5px solid rgba(33, 103, 243, 0.16);
+      }
+
+      .popup-boot-nav-item.is-active::before {
+        content: '';
+        position: absolute;
+        top: 7px;
+        bottom: 7px;
+        left: -12px;
+        width: 3px;
+        background: #2167f3;
+        border-radius: 0 999px 999px 0;
+      }
+
+      .popup-boot-nav-icon {
+        width: 18px;
+        height: 18px;
+        border-radius: 5px;
+      }
+
+      .popup-boot-nav-label {
+        width: 42px;
+        height: 13px;
+        border-radius: 5px;
+      }
+
+      .popup-boot-main {
+        position: relative;
+        display: flex;
+        flex-direction: column;
         flex: 1 1 auto;
         min-width: 0;
         height: 100%;
+        padding: 12px;
         background: #f5f7fb;
+        overflow: hidden;
       }
 
-      .popup-boot-status {
+      .popup-boot-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 18px;
+        min-height: 54px;
+        margin-bottom: 12px;
+      }
+
+      .popup-boot-header-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 9px;
+        padding-top: 2px;
+      }
+
+      .popup-boot-heading {
+        width: 88px;
+        height: 22px;
+        border-radius: 7px;
+      }
+
+      .popup-boot-subtitle {
+        width: 128px;
+        height: 12px;
+        border-radius: 6px;
+      }
+
+      .popup-boot-actions {
         display: flex;
         align-items: center;
-        gap: 10px;
+        gap: 7px;
+        flex: none;
+      }
+
+      .popup-boot-search {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        width: 152px;
+        height: 34px;
+        padding: 0 11px;
+        background: #fff;
+        border: 0.5px solid #dce2ec;
+        border-radius: 16px;
+      }
+
+      .popup-boot-search-icon {
+        width: 13px;
+        height: 13px;
+        border-radius: 50%;
+      }
+
+      .popup-boot-search-text {
+        width: 68px;
+        height: 11px;
+        border-radius: 5px;
+      }
+
+      .popup-boot-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 82px;
+        height: 34px;
+        background: #fff;
+        border: 0.5px solid #dce2ec;
+        border-radius: 16px;
+      }
+
+      .popup-boot-btn.is-primary {
+        background: rgba(33, 103, 243, 0.12);
+        border-color: rgba(33, 103, 243, 0.22);
+      }
+
+      .popup-boot-btn-text {
+        width: 52px;
+        height: 12px;
+        border-radius: 5px;
+      }
+
+      .popup-boot-btn.is-primary .popup-boot-btn-text {
+        background: linear-gradient(
+          90deg,
+          rgba(33, 103, 243, 0.22) 25%,
+          rgba(33, 103, 243, 0.38) 37%,
+          rgba(33, 103, 243, 0.22) 63%
+        );
+        background-size: 400% 100%;
+      }
+
+      .popup-boot-cards {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        flex: 1 1 auto;
+        overflow: hidden;
+      }
+
+      .popup-boot-card {
+        background: rgba(255, 255, 255, 0.76);
+        border: 0.5px solid #e3e8f0;
+        border-radius: 28px;
+        overflow: hidden;
+      }
+
+      .popup-boot-card-head {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        height: 44px;
+        padding: 0 14px;
+      }
+
+      .popup-boot-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+      }
+
+      .popup-boot-group-title {
+        width: 74px;
+        height: 14px;
+      }
+
+      .popup-boot-count {
+        width: 21px;
+        height: 20px;
+        border-radius: 999px;
+      }
+
+      .popup-boot-rows {
+        margin: 0 8px 8px;
+        border-radius: 20px;
+        overflow: hidden;
+      }
+
+      .popup-boot-row {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 39px;
+        padding: 0 10px 0 12px;
+        background: #f3f7ff;
+      }
+
+      .popup-boot-row.is-current {
+        background: #e7efff;
+      }
+
+      .popup-boot-fav {
+        width: 25px;
+        height: 25px;
+        border-radius: 9px;
+        background: linear-gradient(
+          90deg,
+          rgba(102, 128, 170, 0.23) 25%,
+          rgba(102, 128, 170, 0.38) 37%,
+          rgba(102, 128, 170, 0.23) 63%
+        );
+        background-size: 400% 100%;
+      }
+
+      .popup-boot-badge {
+        width: 32px;
+        height: 18px;
+        border-radius: 12px;
+        border: 0.5px solid rgba(33, 103, 243, 0.2);
+        background: linear-gradient(
+          90deg,
+          rgba(33, 103, 243, 0.13) 25%,
+          rgba(33, 103, 243, 0.26) 37%,
+          rgba(33, 103, 243, 0.13) 63%
+        );
+        background-size: 400% 100%;
+      }
+
+      .popup-boot-row-title {
+        width: 116px;
+        height: 13px;
+      }
+
+      .popup-boot-row-domain {
+        width: 84px;
+        height: 10px;
+        border-radius: 5px;
+      }
+
+      .popup-boot-error {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
         color: #637087;
+        background: inherit;
         font-size: 13px;
       }
 
-      .popup-boot-spinner {
-        width: 18px;
-        height: 18px;
-        border: 2px solid rgba(33, 103, 243, 0.2);
-        border-top-color: #2167f3;
-        border-radius: 50%;
-        animation: popup-boot-spin 700ms linear infinite;
+      .popup-boot-error:empty {
+        display: none;
       }
 
-      @keyframes popup-boot-spin {
-        to {
-          transform: rotate(360deg);
+      html[data-boot-page]:not([data-boot-page='tabOverview']):not([data-boot-page='bookmarks']) .popup-boot-actions,
+      html[data-boot-page]:not([data-boot-page='tabOverview']):not([data-boot-page='bookmarks']) .popup-boot-cards {
+        visibility: hidden;
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        .popup-boot-sk {
+          animation: none;
         }
+      }
+
+      html[data-theme='dark'] body,
+      html[data-theme='dark'] .popup-boot,
+      html[data-theme='dark'] .popup-boot-frame,
+      html[data-theme='dark'] .popup-boot-sidebar,
+      html[data-theme='dark'] .popup-boot-main {
+        color: #edf2ff;
+        background: #101722;
+        border-color: rgba(131, 176, 255, 0.12);
+      }
+
+      html[data-theme='dark'] .popup-boot {
+        --boot-sk-base: rgba(148, 176, 218, 0.19);
+        --boot-sk-shine: rgba(148, 176, 218, 0.33);
+        --boot-sk-subtle-base: rgba(148, 176, 218, 0.11);
+        --boot-sk-subtle-shine: rgba(148, 176, 218, 0.22);
+      }
+
+      html[data-theme='dark'] .popup-boot-brand span { color: #7eb0ff; }
+      html[data-theme='dark'] .popup-boot-nav-item.is-active {
+        background: linear-gradient(90deg, rgba(35, 68, 114, 0.52) 0%, rgba(24, 41, 66, 0.42) 100%);
+        border-color: rgba(102, 155, 255, 0.22);
+      }
+      html[data-theme='dark'] .popup-boot-search,
+      html[data-theme='dark'] .popup-boot-card { background: #151f2d; border-color: #263345; }
+      html[data-theme='dark'] .popup-boot-btn { background: #162235; border-color: #34445a; }
+      html[data-theme='dark'] .popup-boot-btn.is-primary {
+        background: rgba(58, 126, 255, 0.2);
+        border-color: rgba(102, 158, 255, 0.3);
+      }
+      html[data-theme='dark'] .popup-boot-row { background: #18283e; }
+      html[data-theme='dark'] .popup-boot-row.is-current { background: #1e324c; }
+      html[data-theme='dark'] .popup-boot-fav {
+        background: linear-gradient(90deg, rgba(138, 168, 212, 0.22) 25%, rgba(138, 168, 212, 0.36) 37%, rgba(138, 168, 212, 0.22) 63%);
+        background-size: 400% 100%;
+      }
+      html[data-theme='dark'] .popup-boot-badge {
+        border-color: rgba(110, 165, 255, 0.28);
+        background: linear-gradient(90deg, rgba(64, 134, 255, 0.2) 25%, rgba(64, 134, 255, 0.35) 37%, rgba(64, 134, 255, 0.2) 63%);
+        background-size: 400% 100%;
+      }
+      html[data-theme='dark'] .popup-boot-error { color: #98a8bf; }
+      html[data-seasonal] .popup-boot-sidebar {
+        background-image:
+          radial-gradient(125% 96px at 16% 0%, rgba(53, 203, 185, 0.13) 0%, rgba(46, 117, 230, 0.08) 52%, rgba(46, 117, 230, 0) 100%),
+          radial-gradient(85% 68px at 90% 6%, rgba(238, 184, 92, 0.11) 0%, rgba(238, 184, 92, 0) 100%);
+        background-repeat: no-repeat;
+      }
+      html[data-seasonal='christmas'] .popup-boot-sidebar,
+      html[data-seasonal='springFestival'] .popup-boot-sidebar {
+        background-image:
+          radial-gradient(125% 96px at 16% 0%, rgba(227, 86, 79, 0.09) 0%, rgba(46, 117, 230, 0.06) 54%, rgba(46, 117, 230, 0) 100%),
+          radial-gradient(90% 72px at 90% 6%, rgba(238, 184, 92, 0.13) 0%, rgba(238, 184, 92, 0) 100%);
+      }
+      html[data-seasonal='lanternFestival'] .popup-boot-sidebar {
+        background-image:
+          radial-gradient(125% 98px at 20% 0%, rgba(242, 134, 56, 0.13) 0%, rgba(224, 72, 58, 0.07) 54%, rgba(224, 72, 58, 0) 100%),
+          radial-gradient(90% 72px at 88% 8%, rgba(246, 192, 82, 0.14) 0%, rgba(246, 192, 82, 0) 100%);
+      }
+      html[data-seasonal][data-theme='dark'] .popup-boot-sidebar {
+        background-image:
+          radial-gradient(125% 100px at 16% 0%, rgba(56, 214, 196, 0.15) 0%, rgba(76, 148, 255, 0.11) 52%, rgba(76, 148, 255, 0) 100%),
+          radial-gradient(85% 70px at 90% 6%, rgba(246, 200, 110, 0.11) 0%, rgba(246, 200, 110, 0) 100%);
+      }
+      html[data-seasonal='christmas'][data-theme='dark'] .popup-boot-sidebar,
+      html[data-seasonal='springFestival'][data-theme='dark'] .popup-boot-sidebar {
+        background-image:
+          radial-gradient(125% 100px at 16% 0%, rgba(239, 99, 92, 0.13) 0%, rgba(76, 148, 255, 0.09) 54%, rgba(76, 148, 255, 0) 100%),
+          radial-gradient(90% 72px at 90% 6%, rgba(246, 200, 110, 0.13) 0%, rgba(246, 200, 110, 0) 100%);
+      }
+      html[data-seasonal='lanternFestival'][data-theme='dark'] .popup-boot-sidebar {
+        background-image:
+          radial-gradient(125% 100px at 20% 0%, rgba(248, 148, 68, 0.15) 0%, rgba(236, 84, 68, 0.09) 54%, rgba(236, 84, 68, 0) 100%),
+          radial-gradient(90% 72px at 88% 8%, rgba(252, 204, 96, 0.15) 0%, rgba(252, 204, 96, 0) 100%);
       }
 
       @media (prefers-color-scheme: dark) {
-        body {
+        html:not([data-theme='light']) body,
+        html:not([data-theme='light']) .popup-boot,
+        html:not([data-theme='light']) .popup-boot-frame,
+        html:not([data-theme='light']) .popup-boot-sidebar,
+        html:not([data-theme='light']) .popup-boot-main {
           color: #edf2ff;
-          background: #101722;
-        }
-
-        .popup-boot {
-          background: #101722;
-        }
-
-        .popup-boot-frame,
-        .popup-boot-sidebar,
-        .popup-boot-main {
           background: #101722;
           border-color: rgba(131, 176, 255, 0.12);
         }
 
-        .popup-boot-status {
+        html:not([data-theme='light']) .popup-boot {
+          --boot-sk-base: rgba(148, 176, 218, 0.19);
+          --boot-sk-shine: rgba(148, 176, 218, 0.33);
+          --boot-sk-subtle-base: rgba(148, 176, 218, 0.11);
+          --boot-sk-subtle-shine: rgba(148, 176, 218, 0.22);
+        }
+
+        html:not([data-theme='light']) .popup-boot-brand span {
+          color: #7eb0ff;
+        }
+
+        html:not([data-theme='light']) .popup-boot-nav-item.is-active {
+          background: linear-gradient(90deg, rgba(35, 68, 114, 0.52) 0%, rgba(24, 41, 66, 0.42) 100%);
+          border-color: rgba(102, 155, 255, 0.22);
+        }
+
+        html:not([data-theme='light']) .popup-boot-search {
+          background: #151f2d;
+          border-color: #263345;
+        }
+
+        html:not([data-theme='light']) .popup-boot-btn {
+          background: #162235;
+          border-color: #34445a;
+        }
+
+        html:not([data-theme='light']) .popup-boot-btn.is-primary {
+          background: rgba(58, 126, 255, 0.2);
+          border-color: rgba(102, 158, 255, 0.3);
+        }
+
+        html:not([data-theme='light']) .popup-boot-card {
+          background: #151f2d;
+          border-color: #263345;
+        }
+
+        html:not([data-theme='light']) .popup-boot-row {
+          background: #18283e;
+        }
+
+        html:not([data-theme='light']) .popup-boot-row.is-current {
+          background: #1e324c;
+        }
+
+        html:not([data-theme='light']) .popup-boot-fav {
+          background: linear-gradient(
+            90deg,
+            rgba(138, 168, 212, 0.22) 25%,
+            rgba(138, 168, 212, 0.36) 37%,
+            rgba(138, 168, 212, 0.22) 63%
+          );
+          background-size: 400% 100%;
+        }
+
+        html:not([data-theme='light']) .popup-boot-badge {
+          border-color: rgba(110, 165, 255, 0.28);
+          background: linear-gradient(
+            90deg,
+            rgba(64, 134, 255, 0.2) 25%,
+            rgba(64, 134, 255, 0.35) 37%,
+            rgba(64, 134, 255, 0.2) 63%
+          );
+          background-size: 400% 100%;
+        }
+
+        html:not([data-theme='light']) .popup-boot-error {
           color: #98a8bf;
         }
       }
@@ -112,12 +541,119 @@
     <div id="app-container">
       <div class="popup-boot">
         <div class="popup-boot-frame">
-          <aside class="popup-boot-sidebar" aria-hidden="true"></aside>
-          <main class="popup-boot-main">
-            <div class="popup-boot-status" role="status" aria-live="polite">
-              <span class="popup-boot-spinner" aria-hidden="true"></span>
-              <span data-popup-boot-status>Loading…</span>
+          <aside class="popup-boot-sidebar" aria-hidden="true">
+            <div class="popup-boot-brand">
+              <img src="../../assets/img/icon.svg" alt="" />
+              <span>TabAssistant</span>
             </div>
+            <div class="popup-boot-nav">
+              <div class="popup-boot-nav-item is-active">
+                <span class="popup-boot-sk popup-boot-nav-icon"></span>
+                <span class="popup-boot-sk popup-boot-nav-label"></span>
+              </div>
+              <div class="popup-boot-nav-item">
+                <span class="popup-boot-sk is-subtle popup-boot-nav-icon"></span>
+                <span class="popup-boot-sk is-subtle popup-boot-nav-label"></span>
+              </div>
+              <div class="popup-boot-nav-item">
+                <span class="popup-boot-sk is-subtle popup-boot-nav-icon"></span>
+                <span class="popup-boot-sk is-subtle popup-boot-nav-label" style="width: 32px"></span>
+              </div>
+              <div class="popup-boot-nav-item">
+                <span class="popup-boot-sk is-subtle popup-boot-nav-icon"></span>
+                <span class="popup-boot-sk is-subtle popup-boot-nav-label" style="width: 32px"></span>
+              </div>
+              <div class="popup-boot-nav-item">
+                <span class="popup-boot-sk is-subtle popup-boot-nav-icon"></span>
+                <span class="popup-boot-sk is-subtle popup-boot-nav-label" style="width: 32px"></span>
+              </div>
+            </div>
+          </aside>
+          <main class="popup-boot-main">
+            <div class="popup-boot-header" aria-hidden="true">
+              <div class="popup-boot-header-copy">
+                <span class="popup-boot-sk popup-boot-heading"></span>
+                <span class="popup-boot-sk is-subtle popup-boot-subtitle"></span>
+              </div>
+              <div class="popup-boot-actions">
+                <span class="popup-boot-search">
+                  <span class="popup-boot-sk is-subtle popup-boot-search-icon"></span>
+                  <span class="popup-boot-sk is-subtle popup-boot-search-text"></span>
+                </span>
+                <span class="popup-boot-btn">
+                  <span class="popup-boot-sk is-subtle popup-boot-btn-text"></span>
+                </span>
+                <span class="popup-boot-btn is-primary">
+                  <span class="popup-boot-sk popup-boot-btn-text"></span>
+                </span>
+              </div>
+            </div>
+            <div class="popup-boot-cards" aria-hidden="true">
+              <div class="popup-boot-card">
+                <div class="popup-boot-card-head">
+                  <span class="popup-boot-sk popup-boot-dot"></span>
+                  <span class="popup-boot-sk popup-boot-group-title"></span>
+                  <span class="popup-boot-sk is-subtle popup-boot-count"></span>
+                </div>
+                <div class="popup-boot-rows">
+                  <div class="popup-boot-row is-current">
+                    <span class="popup-boot-sk popup-boot-fav"></span>
+                    <span class="popup-boot-sk popup-boot-badge"></span>
+                    <span class="popup-boot-sk popup-boot-row-title"></span>
+                    <span class="popup-boot-sk is-subtle popup-boot-row-domain"></span>
+                  </div>
+                  <div class="popup-boot-row">
+                    <span class="popup-boot-sk popup-boot-fav"></span>
+                    <span class="popup-boot-sk popup-boot-row-title" style="width: 164px"></span>
+                    <span class="popup-boot-sk is-subtle popup-boot-row-domain" style="width: 106px"></span>
+                  </div>
+                  <div class="popup-boot-row">
+                    <span class="popup-boot-sk popup-boot-fav"></span>
+                    <span class="popup-boot-sk popup-boot-row-title" style="width: 132px"></span>
+                    <span class="popup-boot-sk is-subtle popup-boot-row-domain" style="width: 78px"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="popup-boot-card">
+                <div class="popup-boot-card-head">
+                  <span class="popup-boot-sk popup-boot-dot"></span>
+                  <span class="popup-boot-sk popup-boot-group-title" style="width: 52px"></span>
+                  <span class="popup-boot-sk is-subtle popup-boot-count"></span>
+                </div>
+                <div class="popup-boot-rows">
+                  <div class="popup-boot-row">
+                    <span class="popup-boot-sk popup-boot-fav"></span>
+                    <span class="popup-boot-sk popup-boot-row-title" style="width: 148px"></span>
+                    <span class="popup-boot-sk is-subtle popup-boot-row-domain" style="width: 92px"></span>
+                  </div>
+                  <div class="popup-boot-row">
+                    <span class="popup-boot-sk popup-boot-fav"></span>
+                    <span class="popup-boot-sk popup-boot-row-title" style="width: 108px"></span>
+                    <span class="popup-boot-sk is-subtle popup-boot-row-domain" style="width: 112px"></span>
+                  </div>
+                  <div class="popup-boot-row">
+                    <span class="popup-boot-sk popup-boot-fav"></span>
+                    <span class="popup-boot-sk popup-boot-row-title" style="width: 138px"></span>
+                    <span class="popup-boot-sk is-subtle popup-boot-row-domain" style="width: 88px"></span>
+                  </div>
+                </div>
+              </div>
+              <div class="popup-boot-card">
+                <div class="popup-boot-card-head">
+                  <span class="popup-boot-sk popup-boot-dot"></span>
+                  <span class="popup-boot-sk popup-boot-group-title" style="width: 64px"></span>
+                  <span class="popup-boot-sk is-subtle popup-boot-count"></span>
+                </div>
+              </div>
+              <div class="popup-boot-card">
+                <div class="popup-boot-card-head">
+                  <span class="popup-boot-sk popup-boot-dot"></span>
+                  <span class="popup-boot-sk popup-boot-group-title" style="width: 82px"></span>
+                  <span class="popup-boot-sk is-subtle popup-boot-count"></span>
+                </div>
+              </div>
+            </div>
+            <div class="popup-boot-error" data-popup-boot-status role="status" aria-live="polite"></div>
           </main>
         </div>
       </div>

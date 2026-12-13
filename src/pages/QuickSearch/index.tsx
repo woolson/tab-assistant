@@ -11,11 +11,20 @@ import { useFilterMotion } from './useFilterMotion';
 import { useVisibleNumberShortcuts } from './useVisibleNumberShortcuts';
 import { useSemanticSearch } from './useSemanticSearch';
 import { SearchResultsSkeleton, SearchSkeletonCount } from './SearchSkeleton';
+import { SeasonalMiniCrystal } from '../../common/SeasonalCrystal';
+import {
+  applyDocumentSeasonalTheme,
+  normalizeSeasonalMode,
+  parseSeasonalPreviewParam,
+  resolveSeasonalTheme,
+  type SeasonalMode,
+} from '../../common/seasonal';
 import Logo from '../../assets/img/icon.svg';
 import './style.less';
 
 const embedded = window.parent !== window;
 const searchParams = new URLSearchParams(window.location.search);
+const previewSeasonalOverride = parseSeasonalPreviewParam(searchParams.get('seasonal'));
 const session = searchParams.get('session');
 const fallback = embedded ? undefined : quickSearchFallbackReason(searchParams.get('fallback'));
 const fallbackDetail = fallback ? quickSearchFallbackDetail(searchParams.get('fallbackDetail')) : undefined;
@@ -142,6 +151,7 @@ const QuickSearch = () => {
   const [busy, setBusy] = useState(false);
   const [numberShortcuts, setNumberShortcuts] = useState(false);
   const [appearance, setAppearance] = useState<QuickSearchAppearance>();
+  const [seasonalMode, setSeasonalMode] = useState<SeasonalMode>('auto');
   const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches);
   const input = useRef<HTMLInputElement>(null);
   const windowSurface = useRef<HTMLDivElement>(null);
@@ -244,10 +254,16 @@ const QuickSearch = () => {
     }
     // Theme preparation is independent of collecting search data.
     void chrome.storage.sync.get('TA_SETTING').then(({ TA_SETTING }) => {
-      if (mounted.current) setAppearance(quickSearchAppearance(TA_SETTING));
+      if (!mounted.current) return;
+      setAppearance(quickSearchAppearance(TA_SETTING));
+      setSeasonalMode(normalizeSeasonalMode(TA_SETTING));
     }).catch(() => { if (mounted.current) setAppearance(quickSearchAppearance()); });
     const appearanceChanged = (changes: { [key: string]: chrome.storage.StorageChange }, area: string) => {
-      if (area === 'sync' && changes.TA_SETTING && mounted.current) setAppearance(quickSearchAppearance(changes.TA_SETTING.newValue));
+      if (area === 'sync' && changes.TA_SETTING && mounted.current) {
+        const nextSetting = changes.TA_SETTING.newValue;
+        setAppearance(quickSearchAppearance(nextSetting));
+        setSeasonalMode(normalizeSeasonalMode(nextSetting));
+      }
     };
     chrome.storage.onChanged.addListener(appearanceChanged);
     void load();
@@ -361,6 +377,10 @@ const QuickSearch = () => {
   useLayoutEffect(() => {
     document.documentElement.lang = language;
     document.documentElement.dataset.presentation = embedded ? 'overlay' : 'window';
+    applyDocumentSeasonalTheme(resolveSeasonalTheme({
+      mode: seasonalMode,
+      preview: previewSeasonalOverride,
+    }));
     if (searchAppearance) {
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       document.documentElement.dataset.material = searchAppearance.quickSearchMaterial;
@@ -372,7 +392,7 @@ const QuickSearch = () => {
       initiallyFocused.current = true;
       input.current?.focus({ preventScroll: true });
     }
-  }, [dark, language, t.title, appearanceReady, searchAppearance]);
+  }, [dark, language, t.title, appearanceReady, searchAppearance, seasonalMode]);
   useLayoutEffect(() => {
     if (embedded || !windowSurface.current || !searchAppearance) return;
     const glass = createSearchGlass(windowSurface.current, { ...searchAppearance, theme: dark ? 'dark' : 'light' });
@@ -431,9 +451,9 @@ const QuickSearch = () => {
     finally { if (!closing.current) { acting.current = false; if (mounted.current) { setBusy(false); input.current?.focus({ preventScroll: true }); } } }
   };
 
-  const changeFilter = (kind: QuickSearchFilter, direction?: 1 | -1) => {
+  const changeFilter = (kind: QuickSearchFilter) => {
     if (kind !== filter) {
-      filterMotion.prepareSlide(direction || (QUICK_SEARCH_FILTERS.indexOf(kind) > QUICK_SEARCH_FILTERS.indexOf(filter) ? 1 : -1));
+      filterMotion.prepareSlide(QUICK_SEARCH_FILTERS.indexOf(kind) > QUICK_SEARCH_FILTERS.indexOf(filter) ? 1 : -1);
       mousePosition.current = undefined;
       setFilter(kind);
       setSelectedKey(undefined);
@@ -447,7 +467,7 @@ const QuickSearch = () => {
     const numberIndices = quickSearchNumberModifier(event) && /^[1-9]$/.test(event.key) ? visibleNumbers.refresh() : visibleNumbers.indices;
     const action = quickSearchKey(event.key, composing.current || event.nativeEvent.isComposing || event.keyCode === 229, active, listLoading ? 0 : results.length, filter, event, numberIndices);
     if (action.close) { event.preventDefault(); close(); }
-    else if (action.filter) { event.preventDefault(); changeFilter(action.filter, event.key === 'ArrowRight' ? 1 : -1); }
+    else if (action.filter) { event.preventDefault(); changeFilter(action.filter); }
     else if (action.select !== undefined) { event.preventDefault(); semantic.lock(); setSelectedKey(results[action.select]?.key); }
     else if (action.openIndex !== undefined) {
       event.preventDefault();
@@ -540,7 +560,9 @@ const QuickSearch = () => {
     <footer className="quick-search-footer">
       <span className="quick-search-brand">
         <img src={Logo} className="quick-search-brand-logo" alt="" width={16} height={16} draggable={false} />
-        <span className="quick-search-brand-name">TabAssistant</span><small>{t.local}</small>
+        <span className="quick-search-brand-name">TabAssistant</span>
+        <SeasonalMiniCrystal className="quick-search-seasonal-crystal" />
+        <small>{t.local}</small>
         {semantic.status.enabled && <span className="quick-search-semantic-status" role="status" aria-label={semanticStatusText} title={semanticStatusText}>· {semanticStatusText}</span>}
       </span>
       <span className="quick-search-key-hints">

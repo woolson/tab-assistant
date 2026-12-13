@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Button,
   ConfigProvider,
@@ -49,6 +49,12 @@ import AiRegroupAllButton from './AiRegroupAllButton';
 import ConditionFields, { defaultGroupingCondition, describeGroupingCondition } from './ConditionFields';
 import BookmarkImportDrawer from './BookmarkImportDrawer';
 import SavedTabGroupRules from './SavedTabGroupRules';
+import {
+  readPopupSceneCache,
+  readRulesSnapshot,
+  schedulePopupSceneCacheUpdate,
+  writeRulesSnapshot,
+} from '../popupViewCache';
 import './style.less';
 import { reloadConfig } from '@/common';
 import {
@@ -301,20 +307,26 @@ const SortableRuleRow: React.FC<{
 
 const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
   const { t } = useI18n();
-  const [dataSource, setDataSource] = useState<RuleItem[]>([]);
+  const initialSnapshot = useMemo(() => readRulesSnapshot<RuleItem, BookmarkFolderNode>(), []);
+  const initialScene = useMemo(() => readPopupSceneCache().rules, []);
+  const hasInitialSnapshot = Boolean(initialSnapshot);
+  const [dataSource, setDataSource] = useState<RuleItem[]>(() => initialSnapshot?.rules || []);
   const [updatingRuleIds, setUpdatingRuleIds] = useState<string[]>([]);
   const [editData, setEditData] = useState<RuleItem | null>();
   const [bookmarkImportOpen, setBookmarkImportOpen] = useState(false);
   const [importingBookmarks, setImportingBookmarks] = useState(false);
-  const [bookmarkFolders, setBookmarkFolders] = useState<BookmarkFolderNode[]>([]);
-  const [bookmarksLoaded, setBookmarksLoaded] = useState(false);
+  const [bookmarkFolders, setBookmarkFolders] = useState<BookmarkFolderNode[]>(() => initialSnapshot?.bookmarkFolders || []);
+  const [bookmarksLoaded, setBookmarksLoaded] = useState(() => Boolean(initialSnapshot?.bookmarkFolders));
   const [form] = useForm<RuleEditorValues>();
   const matchType = Form.useWatch('matchType', { form, preserve: true });
   const [savingRule, setSavingRule] = useState(false);
-  const [savedAiMode, setAiMode] = useState(false);
+  const [savedAiMode, setAiMode] = useState(() => initialSnapshot?.aiMode === true);
   const aiMode = FEATURE_FLAGS.aiGrouping && savedAiMode;
-  const [modeLoading, setModeLoading] = useState(true);
+  const [modeLoading, setModeLoading] = useState(() => !hasInitialSnapshot);
   const [modeSaving, setModeSaving] = useState(false);
+  const [rulesLoaded, setRulesLoaded] = useState(() => hasInitialSnapshot);
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollRestoredRef = useRef(false);
 
   const colorOptions = useMemo(
     () => COLOR_KEYS.map(value => ({
@@ -381,12 +393,14 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
   const reloadRules = useCallback(async () => {
     if (!canUseStorage()) {
       setDataSource(createDemoRules());
+      setRulesLoaded(true);
       return;
     }
 
     await withStoredRules(async stored => {
       const rules = normalizeRules(stored);
       setDataSource(rules);
+      setRulesLoaded(true);
       if (stored.some(rule => !rule.ruleId || rule.priority === undefined)) {
         await chrome.storage.sync.set({ [StorageKeyEnum.RULES]: rules });
       }
@@ -671,6 +685,23 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
     </>
   );
 
+  useEffect(() => {
+    if (!rulesLoaded || modeLoading || !bookmarksLoaded) return;
+    writeRulesSnapshot({
+      rules: dataSource,
+      aiMode: savedAiMode,
+      bookmarkFolders,
+    });
+  }, [bookmarkFolders, bookmarksLoaded, dataSource, modeLoading, rulesLoaded, savedAiMode]);
+
+  useLayoutEffect(() => {
+    if (!rulesLoaded || scrollRestoredRef.current || !listRef.current) return;
+    scrollRestoredRef.current = true;
+    if (initialScene?.scrollTop) {
+      listRef.current.scrollTop = initialScene.scrollTop;
+    }
+  }, [initialScene, rulesLoaded]);
+
   return (
     <section className={`popup-screen rules-screen grouping-mode-${aiMode ? 'ai' : 'custom'}`} aria-busy={modeLoading}>
       <PageHeader title={t('tabRules')} subtitle={t(FEATURE_FLAGS.aiGrouping ? 'rulesDescription' : 'groupingModeCustomDescription')} actions={aiMode ? <AiRegroupAllButton active={!modeLoading && !modeSaving} /> : actions} />
@@ -722,7 +753,21 @@ const Rules: React.FC<{ isDarkMode: boolean }> = ({ isDarkMode }) => {
               items={dataSource.map(item => item.ruleId)}
               strategy={verticalListSortingStrategy}
             >
-              <div className="rules-list-body screen-scroll">
+              <div
+                ref={listRef}
+                className="rules-list-body screen-scroll"
+                onScroll={event => {
+                  if (!scrollRestoredRef.current) return;
+                  const nextScrollTop = event.currentTarget.scrollTop;
+                  schedulePopupSceneCacheUpdate(prev => ({
+                    ...prev,
+                    rules: {
+                      ...prev.rules,
+                      scrollTop: nextScrollTop,
+                    },
+                  }));
+                }}
+              >
                 {dataSource.map(rule => (
                   <SortableRuleRow
                     key={rule.ruleId}

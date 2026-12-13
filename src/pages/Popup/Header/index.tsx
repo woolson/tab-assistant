@@ -2,15 +2,30 @@ import React, { useLayoutEffect, useRef } from 'react';
 import { message } from 'antd';
 import { QUICK_SEARCH_TOGGLE, requestQuickSearch } from '@/common/quickSearch';
 import Logo from '@/assets/img/icon.svg';
+import {
+  SeasonalBrandAccents,
+  SeasonalCornerStage,
+} from '@/common/SeasonalCrystal';
 import { useI18n } from '@/common/i18n';
 import { FrameResizeObserver } from '../frameResizeObserver';
+import BrandWordmark from './BrandWordmark';
 import NavigationIcon from './NavigationIcon';
 
 export type PopupPageKey = 'tabOverview' | 'bookmarks' | 'rules' | 'setting' | 'logs' | 'about';
 
+export const POPUP_PAGE_ORDER: readonly PopupPageKey[] = [
+  'tabOverview',
+  'bookmarks',
+  'rules',
+  'setting',
+  'logs',
+  'about',
+];
+
 interface HeaderProps {
   activeKey: PopupPageKey;
   onChange: (key: PopupPageKey) => void;
+  onPreload?: (key: PopupPageKey) => void;
   surface?: 'popup' | 'sidepanel';
   showDecisionLog?: boolean;
 }
@@ -18,6 +33,7 @@ interface HeaderProps {
 export const Header: React.FC<HeaderProps> = ({
   activeKey,
   onChange,
+  onPreload,
   surface = 'popup',
   showDecisionLog = false,
 }) => {
@@ -78,6 +94,8 @@ export const Header: React.FC<HeaderProps> = ({
           type="button"
           className={`popup-navigation-item${activeKey === item.key ? ' is-active' : ''}`}
           onClick={() => onChange(item.key)}
+          onMouseEnter={() => onPreload?.(item.key)}
+          onFocus={() => onPreload?.(item.key)}
           aria-current={activeKey === item.key ? 'page' : undefined}
         >
           <span className="popup-navigation-icon" aria-hidden="true"><NavigationIcon name={item.key} /></span>
@@ -92,8 +110,11 @@ export const Header: React.FC<HeaderProps> = ({
       <header className="sidepanel-header">
         <div className="sidepanel-header-main">
           <div className="sidepanel-brand">
-            <img src={Logo} alt="" className="sidepanel-brand-logo" />
-            <span>TabAssistant</span>
+            <span className="sidepanel-brand-logo-wrap">
+              <img src={Logo} alt="" className="sidepanel-brand-logo" />
+              <SeasonalBrandAccents />
+            </span>
+            <BrandWordmark className="sidepanel-brand-name" />
           </div>
           <button type="button" className="sidepanel-quick-search" onClick={quickSearch} title={t('quickSearchTitle')} aria-label={t('quickSearchTitle')}>
             <NavigationIcon name="search" />
@@ -111,11 +132,15 @@ export const Header: React.FC<HeaderProps> = ({
       aria-label={t('appTitle')}
     >
       <div className="popup-brand">
-        <img src={Logo} alt="" className="popup-brand-logo" />
-        <span className="popup-brand-name">TabAssistant</span>
+        <span className="popup-brand-logo-wrap">
+          <img src={Logo} alt="" className="popup-brand-logo" />
+          <SeasonalBrandAccents />
+        </span>
+        <BrandWordmark className="popup-brand-name" />
       </div>
 
       {navigation}
+      <SeasonalCornerStage variant="sidebar" />
     </aside>
   );
 }

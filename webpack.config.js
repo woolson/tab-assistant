@@ -232,12 +232,16 @@ var options = {
       template: path.join(__dirname, 'src', 'pages', 'Popup', 'index.html'),
       filename: 'popup.html',
       chunks: ['popup'],
+      inject: 'head',
+      scriptLoading: 'blocking',
       cache: false,
     }),
     new HtmlWebpackPlugin({
       template: path.join(__dirname, 'src', 'pages', 'SidePanel', 'index.html'),
       filename: 'sidepanel.html',
       chunks: ['popup'],
+      inject: 'head',
+      scriptLoading: 'blocking',
       cache: false,
     }),
     new HtmlWebpackPlugin({

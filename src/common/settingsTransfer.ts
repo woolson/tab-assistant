@@ -89,13 +89,13 @@ export function parseSettingsBackup(source: string): SettingsBackup {
     const settings = data[StorageKeyEnum.SETTING]
     if (!record(settings)) return invalid(StorageKeyEnum.SETTING)
     const next: Partial<Settings> = {}
-    const enums = { language: ['zh-CN', 'en-US'], theme: ['system', 'light', 'dark'], toolbarEntry: ['popup', 'sidepanel'], quickSearchMaterial: ['classic', 'frosted', 'liquid'] }
+    const enums = { language: ['zh-CN', 'en-US'], theme: ['system', 'light', 'dark'], seasonalMode: ['auto', 'christmas', 'newYear', 'springFestival', 'lanternFestival', 'winter', 'off'], toolbarEntry: ['popup', 'sidepanel'], quickSearchMaterial: ['classic', 'frosted', 'liquid'] }
     for (const key of Object.keys(enums) as Array<keyof typeof enums>) {
       if (!own(settings, key)) continue
       if (typeof settings[key] !== 'string' || !enums[key].includes(settings[key] as string)) return invalid(`${StorageKeyEnum.SETTING}.${key}`)
       Object.assign(next, { [key]: settings[key] })
     }
-    for (const key of ['remove3w', 'autoCloseEnabled', 'aiAutoGroupEnabled', 'decisionLogEnabled', 'rememberClickSource'] as const) {
+    for (const key of ['remove3w', 'seasonalDecorEnabled', 'autoCloseEnabled', 'aiAutoGroupEnabled', 'decisionLogEnabled', 'rememberClickSource'] as const) {
       if (!own(settings, key)) continue
       if (typeof settings[key] !== 'boolean') return invalid(`${StorageKeyEnum.SETTING}.${key}`)
       next[key] = settings[key] as boolean

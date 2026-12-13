@@ -3,7 +3,11 @@ import type { QuickSearchFilter } from '../../common/quickSearch';
 
 type Direction = 1 | -1;
 type Bounds = { left: number; top: number; width: number; height: number };
-type PendingSlide = { outgoing: HTMLDivElement; direction: Direction; transform: string };
+type PendingSlide = { outgoing: HTMLDivElement; direction: Direction; transform: string; opacity: string };
+
+const FILTER_ENTER_DISTANCE_PX = 18;
+const FILTER_ENTER_DURATION_MS = 300;
+const FILTER_EXIT_DURATION_MS = 180;
 
 export function useFilterMotion(filter: QuickSearchFilter, viewport: RefObject<HTMLDivElement>) {
   const filters = useRef<HTMLDivElement>(null);
@@ -28,7 +32,9 @@ export function useFilterMotion(filter: QuickSearchFilter, viewport: RefObject<H
 
   const prepareSlide = useCallback((direction: Direction) => {
     const current = viewport.current, container = stage.current;
-    const transform = current ? getComputedStyle(current).transform : 'none';
+    const computed = current ? getComputedStyle(current) : undefined;
+    const transform = computed ? computed.transform : 'none';
+    const opacity = computed ? computed.opacity : '1';
     clearSlide();
     if (!current || !container || !current.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
 
@@ -52,9 +58,10 @@ export function useFilterMotion(filter: QuickSearchFilter, viewport: RefObject<H
       oldSelection.querySelector<HTMLElement>('.ta-glass-optics')?.style.removeProperty('--ta-glass-refraction');
     }
     clone.style.transform = transform;
+    clone.style.opacity = opacity;
     container.append(clone);
     clone.scrollTop = current.scrollTop;
-    pending.current = { outgoing: clone, direction, transform };
+    pending.current = { outgoing: clone, direction, transform, opacity };
   }, [clearSlide, viewport]);
 
   useLayoutEffect(() => {
@@ -89,10 +96,26 @@ export function useFilterMotion(filter: QuickSearchFilter, viewport: RefObject<H
     outgoing.current = slide.outgoing;
     stage.current?.setAttribute('data-sliding', 'true');
     const token = ++version.current;
-    const timing: KeyframeAnimationOptions = { duration: 220, easing: 'cubic-bezier(.22, 1, .36, 1)', fill: 'both' };
+    const enterOffsetPx = slide.direction * FILTER_ENTER_DISTANCE_PX;
     animations.current = [
-      slide.outgoing.animate([{ transform: slide.transform }, { transform: `translate3d(${-slide.direction * 100}%, 0, 0)` }], timing),
-      current.animate([{ transform: `translate3d(${slide.direction * 100}%, 0, 0)` }, { transform: 'translate3d(0, 0, 0)' }], timing),
+      slide.outgoing.animate(
+        [
+          { opacity: slide.opacity, transform: slide.transform },
+          { opacity: '0', transform: slide.transform },
+        ],
+        { duration: FILTER_EXIT_DURATION_MS, easing: 'ease', fill: 'both' },
+      ),
+      current.animate(
+        [{ opacity: '0' }, { opacity: '1' }],
+        { duration: FILTER_ENTER_DURATION_MS, easing: 'ease', fill: 'both' },
+      ),
+      current.animate(
+        [
+          { transform: `translate3d(${enterOffsetPx}px, 0, 0)` },
+          { transform: 'translate3d(0, 0, 0)' },
+        ],
+        { duration: FILTER_ENTER_DURATION_MS, easing: 'cubic-bezier(.25, .8, .25, 1)', fill: 'both' },
+      ),
     ];
     void Promise.all(animations.current.map(animation => animation.finished)).then(() => {
       if (version.current === token) clearSlide();

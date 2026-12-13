@@ -96,8 +96,9 @@
 .rule-row {
   height: 54px;
   padding: 0 12px;
-  background: rgba(255, 255, 255, 0.82);
+  background-color: rgba(255, 255, 255, 0.82);
   border-bottom: 0.5px solid #e8ecf2;
+  transition: background-color 220ms cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .rule-row:last-child {
@@ -105,7 +106,7 @@
 }
 
 .rule-row:hover {
-  background: #f8faff;
+  background-color: #f8faff;
 }
 
 .rule-row.is-dragging {

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Drawer } from 'antd';
 import {
   ArrowRightOutlined,
@@ -10,9 +10,11 @@ import PageHeader from '../PageHeader';
 import { openLink } from '@/common';
 import { useI18n } from '@/common/i18n';
 import PackageJson from '../../../../package.json';
-import AboutFeatures from './AboutFeatures';
+import AboutFeatures, { type FeatureNavigationTarget } from './AboutFeatures';
+import { useAboutParallaxField } from './useAboutParallaxField';
 import { CURRENT_RELEASE, RELEASE_190, RELEASE_180, RELEASE_170 } from '@/common/releaseNotes';
 import ReleaseHighlights from '../WhatsNew/ReleaseHighlights';
+import { readPopupSceneCache, schedulePopupSceneCacheUpdate } from '../popupViewCache';
 import './style.less';
 
 const WEB_STORE_URL = 'https://chromewebstore.google.com/detail/obdaljfdjocbdmpofhncldmfppjeemda';
@@ -20,15 +22,43 @@ const WEBSITE_URL = 'https://blog.woolson.site/tab-assistant/';
 const REPOSITORY_URL = 'https://github.com/woolson/tab-assistant';
 const FEEDBACK_URL = `${REPOSITORY_URL}/issues`;
 
-export const About: React.FC<{ isDarkMode: boolean; onShowWhatsNew: () => void }> = ({ isDarkMode, onShowWhatsNew }) => {
+export const About: React.FC<{
+  active?: boolean;
+  isDarkMode: boolean;
+  onShowWhatsNew: () => void;
+  onNavigateFeature?: (target: FeatureNavigationTarget) => void;
+}> = ({ active = true, isDarkMode, onShowWhatsNew, onNavigateFeature }) => {
   const { t, language } = useI18n();
   const [showChangeLog, setShowChangeLog] = useState(false);
+  const initialScrollTop = useMemo(() => readPopupSceneCache().about?.scrollTop, []);
+  const screenRef = useRef<HTMLElement>(null);
+  const parallaxField = useAboutParallaxField(screenRef, active);
+
+  useLayoutEffect(() => {
+    if (screenRef.current && initialScrollTop) {
+      screenRef.current.scrollTop = initialScrollTop;
+    }
+  }, [initialScrollTop]);
 
   return (
-    <section className="popup-screen about-screen">
+    <section
+      ref={screenRef}
+      className="popup-screen about-screen"
+      onPointerEnter={parallaxField.onPointerEnter}
+      onPointerMove={parallaxField.onPointerMove}
+      onPointerLeave={parallaxField.onPointerLeave}
+      onScroll={event => {
+        parallaxField.onScroll();
+        const nextScrollTop = event.currentTarget.scrollTop;
+        schedulePopupSceneCacheUpdate(prev => ({
+          ...prev,
+          about: { scrollTop: nextScrollTop },
+        }));
+      }}
+    >
       <PageHeader title={t('aboutPageTitle')} />
 
-      <div className="about-layout">
+      <div className="about-layout" data-parallax-card="hero">
         <div className="about-brand-panel">
           <h2 className="about-tagline">
             {language === 'zh-CN' ? (
@@ -85,7 +115,7 @@ export const About: React.FC<{ isDarkMode: boolean; onShowWhatsNew: () => void }
         </div>
       </div>
 
-      <AboutFeatures />
+      <AboutFeatures isDarkMode={isDarkMode} onNavigate={onNavigateFeature} />
 
       <Drawer
         rootClassName={`changelog-drawer${isDarkMode ? ' is-dark' : ''}`}

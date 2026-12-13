@@ -3,16 +3,25 @@ import test from 'node:test'
 import {
   collectBookmarkFolderKeys,
   collectBookmarkFolderUrlSets,
+  containsBookmarkSubtreeId,
   countBookmarkViewTree,
+  createFolderInBookmarkTree,
   extractBookmarkFolderTree,
   extractBookmarkViewTree,
+  extractWritableBookmarkFolders,
   filterBookmarkFolderTree,
   filterBookmarkViewTree,
   findBookmarkNodeById,
   indexBookmarkFolders,
+  indexBookmarkViewNodes,
+  isBookmarkNodeModifiable,
   isOpenableBookmarkUrl,
   matchesBookmarkUrlSet,
+  moveNodeInBookmarkTree,
   normalizePinnedBookmarkIds,
+  planBookmarkTreeMove,
+  removeNodeInBookmarkTree,
+  reorderPinnedBookmarkIds,
   resolveOpenableBookmarkUrl,
   resolvePinnedBookmarkNodes,
   togglePinnedBookmarkId,
@@ -204,4 +213,153 @@ test('pinned bookmark helpers normalize stored IDs, toggle folders or bookmarks,
     { id: 'b-docs', kind: 'bookmark', direct: 0 },
     { id: 'f-work', kind: 'folder', direct: 2 },
   ])
+})
+
+test('extractWritableBookmarkFolders includes empty system root folders while excluding unmodifiable folders', () => {
+  const treeWithManaged: chrome.bookmarks.BookmarkTreeNode[] = [
+    ...sampleTree.map(root => ({
+      ...root,
+      children: [
+        ...(root.children || []),
+        {
+          id: '4',
+          parentId: '0',
+          title: '企业托管书签',
+          unmodifiable: 'managed' as const,
+          children: [{ id: 'm-1', parentId: '4', title: '内网', url: 'https://intra.example.com' }],
+        },
+      ],
+    })),
+  ]
+
+  const writable = extractWritableBookmarkFolders(treeWithManaged)
+  assert.deepEqual(writable.map(folder => folder.title), ['书签栏', '其他书签', '移动设备书签'])
+})
+
+test('planBookmarkTreeMove validates root protection, cycle prevention, Chromium raw indices, and no-op moves', () => {
+  const view = extractBookmarkViewTree(sampleTree)
+  const indexed = indexBookmarkViewNodes(view)
+
+  assert.equal(isBookmarkNodeModifiable(indexed.get('1')!), false)
+  assert.equal(isBookmarkNodeModifiable(indexed.get('f-work')!), true)
+  assert.equal(isBookmarkNodeModifiable(indexed.get('b-mail')!), true)
+  assert.equal(containsBookmarkSubtreeId(indexed.get('f-work')!, 'b-docs'), true)
+  assert.equal(containsBookmarkSubtreeId(indexed.get('f-work')!, 'b-root'), false)
+
+  // Root system folder cannot be moved or have siblings inserted before/after it
+  assert.equal(planBookmarkTreeMove(view, '1', '2', 'after'), undefined)
+  assert.equal(planBookmarkTreeMove(view, 'b-mail', '1', 'before'), undefined)
+  // Dropping inside a root system folder is allowed
+  assert.deepEqual(planBookmarkTreeMove(view, 'b-mail', '2', 'inside'), { parentId: '2' })
+
+  // Folder cannot be moved into itself or any descendant
+  assert.equal(planBookmarkTreeMove(view, 'f-work', 'f-work', 'inside'), undefined)
+  assert.equal(planBookmarkTreeMove(view, 'f-work', 'f-sub', 'inside'), undefined)
+  assert.equal(planBookmarkTreeMove(view, 'f-work', 'b-docs', 'before'), undefined)
+
+  // Moving within same parent preserves raw Chromium child index (note b-js is at raw index 2, f-sub is at raw index 3)
+  assert.deepEqual(planBookmarkTreeMove(view, 'b-mail', 'f-sub', 'after'), {
+    parentId: 'f-work',
+    index: 4,
+  })
+  assert.deepEqual(planBookmarkTreeMove(view, 'f-sub', 'b-mail', 'before'), {
+    parentId: 'f-work',
+    index: 0,
+  })
+
+  // Dropping adjacent to own current slot is detected as no-op
+  assert.equal(planBookmarkTreeMove(view, 'b-mail', 'b-spa-a', 'before'), undefined)
+  assert.equal(planBookmarkTreeMove(view, 'b-spa-a', 'b-mail', 'after'), undefined)
+})
+
+test('reorderPinnedBookmarkIds and demo tree create/move/remove mutations preserve Chromium move semantics', () => {
+  assert.deepEqual(
+    reorderPinnedBookmarkIds(['f-work', 'b-docs', 'b-root'], 'f-work', 'b-docs', 'after'),
+    ['b-docs', 'f-work', 'b-root'],
+  )
+  assert.deepEqual(
+    reorderPinnedBookmarkIds(['f-work', 'b-docs', 'b-root'], 'b-root', 'f-work', 'before'),
+    ['b-root', 'f-work', 'b-docs'],
+  )
+
+  // Create folder inside initially empty root folder '3'
+  let nextTree = createFolderInBookmarkTree(sampleTree, '3', '移动端收藏', 'f-mobile-new')
+  let view = extractBookmarkViewTree(nextTree)
+  assert.ok(indexBookmarkViewNodes(view).get('f-mobile-new'))
+
+  // Move b-mail (index 0 in f-work) after f-sub (index 3 in f-work) -> Chromium move index 4
+  const moveDownPlan = planBookmarkTreeMove(view, 'b-mail', 'f-sub', 'after')
+  assert.deepEqual(moveDownPlan, { parentId: 'f-work', index: 4 })
+  nextTree = moveNodeInBookmarkTree(nextTree, 'b-mail', moveDownPlan!)
+  view = extractBookmarkViewTree(nextTree)
+  const workChildrenAfterMove = indexBookmarkViewNodes(view).get('f-work')?.children?.map(c => c.id)
+  assert.deepEqual(workChildrenAfterMove, ['b-spa-a', 'f-sub', 'b-mail'])
+
+  // Remove folder f-sub (deletes f-sub and its nested b-docs)
+  nextTree = removeNodeInBookmarkTree(nextTree, 'f-sub')
+  view = extractBookmarkViewTree(nextTree)
+  assert.equal(indexBookmarkViewNodes(view).has('f-sub'), false)
+  assert.equal(indexBookmarkViewNodes(view).has('b-docs'), false)
+})
+
+test('Edge workspace container root and direct workspace folders are protected while subfolders inside workspaces stay modifiable', () => {
+  const edgeTree = [
+    {
+      id: '0',
+      title: '',
+      children: [
+        {
+          id: '1',
+          parentId: '0',
+          title: '收藏夹栏',
+          folderType: 'bookmarks-bar',
+          children: [
+            { id: 'b-1', parentId: '1', title: '普通书签', url: 'https://example.com' },
+          ],
+        },
+        {
+          id: '488',
+          parentId: '0',
+          title: '工作区',
+          children: [
+            {
+              id: '496',
+              parentId: '488',
+              title: '工作区1',
+              children: [
+                {
+                  id: 'f-ws-sub',
+                  parentId: '496',
+                  title: '工作区子目录',
+                  children: [],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ] as unknown as chrome.bookmarks.BookmarkTreeNode[]
+
+  const view = extractBookmarkViewTree(edgeTree)
+  const indexed = indexBookmarkViewNodes(view)
+
+  // '488' (工作区) is unmodifiable container root; '496' (工作区1) is root-protected from deletion/move, but accepts children inside
+  assert.equal(indexed.get('488')?.unmodifiable, true)
+  assert.equal(isBookmarkNodeModifiable(indexed.get('488')!), false)
+  assert.equal(indexed.get('496')?.isRootFolder, true)
+  assert.equal(indexed.get('496')?.unmodifiable, false)
+  assert.equal(isBookmarkNodeModifiable(indexed.get('496')!), false)
+  assert.equal(isBookmarkNodeModifiable(indexed.get('f-ws-sub')!), true)
+
+  // Cannot drop directly inside '488' (工作区), CAN drop inside '496' (工作区1)
+  assert.equal(planBookmarkTreeMove(view, 'b-1', '488', 'inside'), undefined)
+  assert.deepEqual(planBookmarkTreeMove(view, 'b-1', '496', 'inside'), { parentId: '496' })
+
+  const writable = extractWritableBookmarkFolders(edgeTree)
+  assert.equal(writable[0].selectable, true)
+  assert.equal(writable[1].id, '488')
+  assert.equal(writable[1].selectable, false)
+  assert.equal(writable[1].children[0].id, '496')
+  assert.equal(writable[1].children[0].selectable, true)
 })

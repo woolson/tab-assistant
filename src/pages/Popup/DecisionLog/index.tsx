@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Empty, message } from 'antd';
 import { DeleteOutlined } from '@ant-design/icons';
 import PageHeader from '../PageHeader';
@@ -13,6 +13,7 @@ import {
   type AiDecisionDisplayResult,
   type AiModelStatus,
 } from '@/pages/Background/aiDecisionLog';
+import { readPopupSceneCache, schedulePopupSceneCacheUpdate } from '../popupViewCache';
 import './style.less';
 
 const RESULT_LABEL: Record<AiDecisionDisplayResult, TranslationKey> = {
@@ -56,7 +57,11 @@ const MODEL_ACTION_LABEL: Record<'join' | 'create' | 'leave' | 'rename', Transla
 const DecisionLog: React.FC = () => {
   const { language, t } = useI18n();
   const [entries, setEntries] = useState<AiDecisionLogEntry[]>([]);
+  const [loaded, setLoaded] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const initialScrollTop = useMemo(() => readPopupSceneCache().logs?.scrollTop, []);
+  const listRef = useRef<HTMLDivElement>(null);
+  const scrollRestoredRef = useRef(false);
 
   const clear = async () => {
     setClearing(true);
@@ -68,11 +73,13 @@ const DecisionLog: React.FC = () => {
   const load = useCallback(() => {
     if (typeof chrome === 'undefined' || !chrome.storage?.local) {
       setEntries([]);
+      setLoaded(true);
       return;
     }
     chrome.storage.local.get(AI_DECISION_LOG_KEY)
       .then(stored => setEntries(readAiDecisionLog(stored[AI_DECISION_LOG_KEY])))
-      .catch(() => setEntries([]));
+      .catch(() => setEntries([]))
+      .finally(() => setLoaded(true));
   }, []);
 
   useEffect(() => {
@@ -85,6 +92,14 @@ const DecisionLog: React.FC = () => {
     chrome.storage.onChanged.addListener(handleChange);
     return () => chrome.storage.onChanged.removeListener(handleChange);
   }, [load]);
+
+  useLayoutEffect(() => {
+    if (!loaded || scrollRestoredRef.current || !listRef.current) return;
+    scrollRestoredRef.current = true;
+    if (initialScrollTop) {
+      listRef.current.scrollTop = initialScrollTop;
+    }
+  }, [initialScrollTop, loaded]);
 
   return (
     <section className="popup-screen decision-log">
@@ -103,7 +118,18 @@ const DecisionLog: React.FC = () => {
         )}
       />
 
-      <div className="decision-log-list">
+      <div
+        ref={listRef}
+        className="decision-log-list"
+        onScroll={event => {
+          if (!scrollRestoredRef.current) return;
+          const nextScrollTop = event.currentTarget.scrollTop;
+          schedulePopupSceneCacheUpdate(prev => ({
+            ...prev,
+            logs: { scrollTop: nextScrollTop },
+          }));
+        }}
+      >
         {!entries.length && <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('aiLogEmpty')} />}
         {entries.map(entry => (
           <article key={entry.id} className={`decision-log-item is-${aiDecisionDisplayResult(entry)}`}>

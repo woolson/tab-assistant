@@ -2,26 +2,211 @@
   --ta-tooltip-rgb: 246, 249, 255;
   --ta-tooltip-text: #1d2a40;
   --ta-tooltip-border: rgba(78, 98, 132, .13);
-  --ta-tooltip-shadow: 0 6px 20px rgba(30, 45, 75, .12), inset 0 .5px 0 rgba(255, 255, 255, .5);
+  --ta-tooltip-shadow-color: rgba(30, 45, 75, .12);
+  --ta-tooltip-highlight: inset 0 .5px 0 rgba(255, 255, 255, .5);
+  --ta-tooltip-shadow: 0 6px 20px var(--ta-tooltip-shadow-color), var(--ta-tooltip-highlight);
   --ta-tooltip-background: rgba(var(--ta-tooltip-rgb), var(--ta-tooltip-opacity, .72));
+  --ta-tooltip-radius: 10px;
+
+  --ta-mask-rect-10: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' rx='10' ry='10' fill='black'/%3E%3C/svg%3E");
+  --ta-mask-rect-8: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Crect width='100%25' height='100%25' rx='8' ry='8' fill='black'/%3E%3C/svg%3E");
+  --ta-mask-arrow-bottom: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 8'%3E%3Cpath d='M0 0A4 4 0 0 1 2.828427 1.171573L6.585786 4.928932A2 2 0 0 0 9.414214 4.928932L13.171573 1.171573A4 4 0 0 1 16 0Z' fill='black'/%3E%3C/svg%3E");
+  --ta-mask-arrow-top: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 8'%3E%3Cpath d='M0 8A4 4 0 0 0 2.828427 6.828427L6.585786 3.071068A2 2 0 0 1 9.414214 3.071068L13.171573 6.828427A4 4 0 0 0 16 8Z' fill='black'/%3E%3C/svg%3E");
+  --ta-mask-arrow-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 16'%3E%3Cpath d='M0 0A4 4 0 0 0 1.171573 2.828427L4.928932 6.585786A2 2 0 0 1 4.928932 9.414214L1.171573 13.171573A4 4 0 0 0 0 16Z' fill='black'/%3E%3C/svg%3E");
+  --ta-mask-arrow-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 16'%3E%3Cpath d='M8 0A4 4 0 0 1 6.828427 2.828427L3.071068 6.585786A2 2 0 0 0 3.071068 9.414214L6.828427 13.171573A4 4 0 0 1 8 16Z' fill='black'/%3E%3C/svg%3E");
+
+  --ta-mask-rect: var(--ta-mask-rect-10);
+  --ta-mask-arrow: var(--ta-mask-arrow-bottom);
+  --ta-mask-arrow-size: 16px 8px;
+  --ta-border-gap-size: 16px 2px;
+  --ta-glass-arrow-pos: var(--arrow-x, 50%) 100%;
+  --ta-shadow-arrow-pos: calc(20px + var(--arrow-x, calc(50% - 20px))) calc(100% - 20px);
+  --ta-border-gap-pos: calc(var(--arrow-x, calc(50% + 8px)) - 8px) 100%;
 }
 
 :root[data-theme='dark'] .ant-tooltip {
   --ta-tooltip-rgb: 20, 26, 39;
   --ta-tooltip-text: #f0f4fc;
   --ta-tooltip-border: rgba(223, 234, 255, .13);
-  --ta-tooltip-shadow: 0 6px 20px rgba(0, 0, 0, .24), inset 0 .5px 0 rgba(255, 255, 255, .1);
+  --ta-tooltip-shadow-color: rgba(0, 0, 0, .24);
+  --ta-tooltip-highlight: inset 0 .5px 0 rgba(255, 255, 255, .1);
 }
 
-.ant-tooltip .ant-tooltip-inner {
+.ant-tooltip-placement-topLeft {
+  --ta-glass-arrow-pos: 20px 100%;
+  --ta-shadow-arrow-pos: 40px calc(100% - 20px);
+  --ta-border-gap-pos: 12px 100%;
+}
+
+.ant-tooltip-placement-topRight {
+  --ta-glass-arrow-pos: calc(100% - 20px) 100%;
+  --ta-shadow-arrow-pos: calc(100% - 40px) calc(100% - 20px);
+  --ta-border-gap-pos: calc(100% - 12px) 100%;
+}
+
+.ant-tooltip-placement-bottom,
+.ant-tooltip-placement-bottomLeft,
+.ant-tooltip-placement-bottomRight {
+  --ta-mask-arrow: var(--ta-mask-arrow-top);
+}
+
+.ant-tooltip-placement-bottom {
+  --ta-glass-arrow-pos: var(--arrow-x, 50%) 0px;
+  --ta-shadow-arrow-pos: calc(20px + var(--arrow-x, calc(50% - 20px))) 20px;
+  --ta-border-gap-pos: calc(var(--arrow-x, calc(50% + 8px)) - 8px) 0px;
+}
+
+.ant-tooltip-placement-bottomLeft {
+  --ta-glass-arrow-pos: 20px 0px;
+  --ta-shadow-arrow-pos: 40px 20px;
+  --ta-border-gap-pos: 12px 0px;
+}
+
+.ant-tooltip-placement-bottomRight {
+  --ta-glass-arrow-pos: calc(100% - 20px) 0px;
+  --ta-shadow-arrow-pos: calc(100% - 40px) 20px;
+  --ta-border-gap-pos: calc(100% - 12px) 0px;
+}
+
+.ant-tooltip-placement-left,
+.ant-tooltip-placement-leftTop,
+.ant-tooltip-placement-leftBottom,
+.ant-tooltip-placement-right,
+.ant-tooltip-placement-rightTop,
+.ant-tooltip-placement-rightBottom {
+  --ta-tooltip-radius: 8px;
+  --ta-mask-rect: var(--ta-mask-rect-8);
+  --ta-mask-arrow-size: 8px 16px;
+  --ta-border-gap-size: 2px 16px;
+}
+
+.ant-tooltip-placement-left,
+.ant-tooltip-placement-leftTop,
+.ant-tooltip-placement-leftBottom {
+  --ta-mask-arrow: var(--ta-mask-arrow-right);
+}
+
+.ant-tooltip-placement-left {
+  --ta-glass-arrow-pos: 100% var(--arrow-y, 50%);
+  --ta-shadow-arrow-pos: calc(100% - 20px) calc(20px + var(--arrow-y, calc(50% - 20px)));
+  --ta-border-gap-pos: 100% calc(var(--arrow-y, calc(50% + 8px)) - 8px);
+}
+
+.ant-tooltip-placement-leftTop {
+  --ta-glass-arrow-pos: 100% 16px;
+  --ta-shadow-arrow-pos: calc(100% - 20px) 36px;
+  --ta-border-gap-pos: 100% 8px;
+}
+
+.ant-tooltip-placement-leftBottom {
+  --ta-glass-arrow-pos: 100% calc(100% - 16px);
+  --ta-shadow-arrow-pos: calc(100% - 20px) calc(100% - 36px);
+  --ta-border-gap-pos: 100% calc(100% - 8px);
+}
+
+.ant-tooltip-placement-right,
+.ant-tooltip-placement-rightTop,
+.ant-tooltip-placement-rightBottom {
+  --ta-mask-arrow: var(--ta-mask-arrow-left);
+}
+
+.ant-tooltip-placement-right {
+  --ta-glass-arrow-pos: 0px var(--arrow-y, 50%);
+  --ta-shadow-arrow-pos: 20px calc(20px + var(--arrow-y, calc(50% - 20px)));
+  --ta-border-gap-pos: 0px calc(var(--arrow-y, calc(50% + 8px)) - 8px);
+}
+
+.ant-tooltip-placement-rightTop {
+  --ta-glass-arrow-pos: 0px 16px;
+  --ta-shadow-arrow-pos: 20px 36px;
+  --ta-border-gap-pos: 0px 8px;
+}
+
+.ant-tooltip-placement-rightBottom {
+  --ta-glass-arrow-pos: 0px calc(100% - 16px);
+  --ta-shadow-arrow-pos: 20px calc(100% - 36px);
+  --ta-border-gap-pos: 0px calc(100% - 8px);
+}
+
+.ant-tooltip.ant-tooltip:has(> .ant-tooltip-arrow)::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  pointer-events: none;
+  z-index: 0;
+  background: var(--antd-arrow-background-color, var(--ta-tooltip-background));
+  backdrop-filter: blur(min(var(--ta-tooltip-blur, 14px), 16px)) saturate(1.4);
+  -webkit-backdrop-filter: blur(min(var(--ta-tooltip-blur, 14px), 16px)) saturate(1.4);
+  -webkit-mask-image: var(--ta-mask-rect), var(--ta-mask-arrow);
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-size: calc(100% - 16px) calc(100% - 16px), var(--ta-mask-arrow-size);
+  -webkit-mask-position: 8px 8px, var(--ta-glass-arrow-pos);
+  mask-image: var(--ta-mask-rect), var(--ta-mask-arrow);
+  mask-repeat: no-repeat;
+  mask-size: calc(100% - 16px) calc(100% - 16px), var(--ta-mask-arrow-size);
+  mask-position: 8px 8px, var(--ta-glass-arrow-pos);
+}
+
+.ant-tooltip.ant-tooltip:has(> .ant-tooltip-arrow) .ant-tooltip-content {
+  position: relative;
+  z-index: 2;
+  border-radius: var(--ta-tooltip-radius);
+  box-shadow: 0 6px 18px var(--ta-tooltip-shadow-color);
+}
+
+.ant-tooltip.ant-tooltip:has(> .ant-tooltip-arrow) .ant-tooltip-inner {
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.ant-tooltip.ant-tooltip:has(> .ant-tooltip-arrow) .ant-tooltip-content::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--ta-tooltip-radius);
   border: .5px solid var(--ta-tooltip-border);
-  backdrop-filter: blur(var(--ta-tooltip-blur, 24px)) saturate(1.5);
-  -webkit-backdrop-filter: blur(var(--ta-tooltip-blur, 24px)) saturate(1.5);
+  box-shadow: var(--ta-tooltip-highlight);
+  pointer-events: none;
+  -webkit-mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000);
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: 0 0, var(--ta-border-gap-pos);
+  -webkit-mask-size: 100% 100%, var(--ta-border-gap-size);
+  -webkit-mask-composite: xor;
+  mask-image: linear-gradient(#000, #000), linear-gradient(#000, #000);
+  mask-repeat: no-repeat;
+  mask-position: 0 0, var(--ta-border-gap-pos);
+  mask-size: 100% 100%, var(--ta-border-gap-size);
+  mask-composite: exclude;
 }
 
-.ant-tooltip .ant-tooltip-arrow::before {
-  backdrop-filter: blur(var(--ta-tooltip-blur, 24px)) saturate(1.5);
-  -webkit-backdrop-filter: blur(var(--ta-tooltip-blur, 24px)) saturate(1.5);
+.ant-tooltip.ant-tooltip > .ant-tooltip-arrow {
+  z-index: 2;
+}
+
+.ant-tooltip.ant-tooltip > .ant-tooltip-arrow::before {
+  display: none;
+}
+
+.ant-tooltip.ant-tooltip > .ant-tooltip-arrow::after {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  inset-inline-start: 0;
+  width: 16px;
+  height: 8px;
+  margin: 0;
+  border-radius: 0;
+  transform: none;
+  box-shadow: none;
+  z-index: 1;
+  background: var(--ta-tooltip-border);
+  clip-path: path('M 0 8 A 4 4 0 0 0 2.828427 6.828427 L 6.585786 3.071068 A 2 2 0 0 1 9.414214 3.071068 L 13.171573 6.828427 A 4 4 0 0 0 16 8 L 14.6119 8 A 4.5 4.5 0 0 1 12.818019 7.181981 L 9.06066 3.424621 A 1.5 1.5 0 0 0 6.93934 3.424621 L 3.181981 7.181981 A 4.5 4.5 0 0 1 1.3881 8 Z');
+}
+
+.ant-tooltip.ant-tooltip:not(:has(> .ant-tooltip-arrow)) .ant-tooltip-inner {
+  border: .5px solid var(--ta-tooltip-border);
+  backdrop-filter: blur(min(var(--ta-tooltip-blur, 14px), 16px)) saturate(1.4);
+  -webkit-backdrop-filter: blur(min(var(--ta-tooltip-blur, 14px), 16px)) saturate(1.4);
 }
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

@@ -47,27 +47,42 @@ const labels = {
   },
 };
 
-export default function SemanticSearchSettings({ highlighted, pageIndexHighlighted }: { highlighted?: boolean; pageIndexHighlighted?: boolean }) {
+export default function SemanticSearchSettings({
+  active = true,
+  highlighted,
+  pageIndexHighlighted,
+}: {
+  active?: boolean;
+  highlighted?: boolean;
+  pageIndexHighlighted?: boolean;
+}) {
   const { language } = useI18n();
   const t = labels[language];
   const [status, setStatus] = useState(emptySemanticStatus());
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
+  const isProgressing = status.phase === 'loading' || status.phase === 'indexing';
   useEffect(() => {
-    if (busy) return;
+    if (!active || busy) return;
     let current = true, pending = false;
     const load = async () => {
-      if (pending) return;
+      if (pending || (typeof document !== 'undefined' && document.hidden)) return;
       pending = true;
-      const result = await requestSemantic(SEMANTIC_STATUS);
-      if (current) { if (result.ok && result.status) setStatus(result.status); setLoaded(true); }
-      pending = false;
+      try {
+        const result = await requestSemantic(SEMANTIC_STATUS);
+        if (current) { if (result.ok && result.status) setStatus(result.status); setLoaded(true); }
+      } finally {
+        pending = false;
+      }
     };
     void load();
+    if (!isProgressing) {
+      return () => { current = false; };
+    }
     const timer = setInterval(() => void load(), 1000);
     return () => { current = false; clearInterval(timer); };
-  }, [busy]);
+  }, [active, busy, isProgressing]);
   const control = async (action: SemanticAction) => {
     setBusy(true); setError(false);
     const result = await requestSemantic(SEMANTIC_CONTROL, { action });

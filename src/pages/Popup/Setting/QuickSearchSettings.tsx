@@ -8,7 +8,10 @@ import { createSearchGlass, type SearchGlassController } from '@/common/glass';
 import type { SettingsGuideSection } from './SettingsTabs';
 import SemanticSearchSettings from './SemanticSearchSettings';
 
-const QuickSearchSettings: React.FC<{ highlightSection?: SettingsGuideSection }> = ({ highlightSection }) => {
+const QuickSearchSettings: React.FC<{
+  active?: boolean;
+  highlightSection?: SettingsGuideSection;
+}> = ({ active = true, highlightSection }) => {
   const { t } = useI18n();
   const form = Form.useFormInstance();
   const material = Form.useWatch('quickSearchMaterial', form);
@@ -17,19 +20,26 @@ const QuickSearchSettings: React.FC<{ highlightSection?: SettingsGuideSection }>
   const previewSurface = useRef<HTMLDivElement>(null);
   const previewGlass = useRef<SearchGlassController>();
   useEffect(() => {
-    if (!previewSurface.current) return;
-    previewGlass.current = createSearchGlass(previewSurface.current, appearance);
-    return () => { previewGlass.current?.destroy(); previewGlass.current = undefined; };
+    if (!active || !previewSurface.current) return;
+    if (!previewGlass.current) {
+      previewGlass.current = createSearchGlass(previewSurface.current, appearance);
+    } else {
+      previewGlass.current.update(appearance);
+    }
+  }, [active, material, theme]);
+  useEffect(() => () => {
+    previewGlass.current?.destroy();
+    previewGlass.current = undefined;
   }, []);
-  useEffect(() => { previewGlass.current?.update(appearance); }, [material, theme]);
   const [shortcut, setShortcut] = useState('');
   useEffect(() => {
-    let active = true;
-    const load = () => { void readQuickSearchShortcut().then(value => { if (active) setShortcut(value); }); };
+    if (!active) return;
+    let mounted = true;
+    const load = () => { void readQuickSearchShortcut().then(value => { if (mounted) setShortcut(value); }); };
     load();
     window.addEventListener('focus', load);
-    return () => { active = false; window.removeEventListener('focus', load); };
-  }, []);
+    return () => { mounted = false; window.removeEventListener('focus', load); };
+  }, [active]);
   const open = async () => {
     try { const response = await requestQuickSearch(QUICK_SEARCH_TOGGLE); if (!response.ok) throw new Error(); }
     catch { message.error(t('quickSearchUnavailable')); }
@@ -72,8 +82,7 @@ const QuickSearchSettings: React.FC<{ highlightSection?: SettingsGuideSection }>
         </div>
       </Form.Item>
     </div>
-    <p className="quick-search-appearance-save-hint">{t('quickSearchAppearanceSaveHint')}</p>
-    <SemanticSearchSettings highlighted={highlightSection === 'search'} pageIndexHighlighted={highlightSection === 'pageIndex'} />
+    <SemanticSearchSettings active={active} highlighted={highlightSection === 'search'} pageIndexHighlighted={highlightSection === 'pageIndex'} />
   </section>;
 };
 
