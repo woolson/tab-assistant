@@ -3,8 +3,8 @@
   "version": "1.10.1",
   "preparedAt": "2026-12-16",
   "store": "Chrome Web Store",
-  "releaseState": "prepared",
-  "currentlyPublishedVersion": "1.10.0",
+  "browser": "Microsoft Edge Remote debugging",
+  "releaseState": "submitted_for_review",
   "archive": "tab-assistant-1.10.1.zip",
   "archiveBytes": 4033246,
   "archiveFiles": 58,
@@ -22,5 +22,21 @@
   "privacyPolicyUrl": "https://github.com/woolson/tab-assistant/blob/main/docs/PRIVACY.md",
   "ghPagesCommit": "53dfdac1b7ac5a20053c6b36364c9af4de7b2368",
   "publisherId": "ea646584-1171-4312-b649-95334ee153cb",
-  "dashboardUrl": "https://chrome.google.com/webstore/devconsole/ea646584-1171-4312-b649-95334ee153cb/obdaljfdjocbdmpofhncldmfppjeemda/edit/package"
+  "dashboardUrl": "https://chrome.google.com/webstore/devconsole/ea646584-1171-4312-b649-95334ee153cb/obdaljfdjocbdmpofhncldmfppjeemda/edit/status",
+  "submittedOn": "2026-12-16",
+  "recordedAt": "2026-12-16T10:33:00+08:00",
+  "reviewSubmissionAccepted": true,
+  "confirmation": "已将您的扩展程序提交送审",
+  "submissionStatus": "待审核",
+  "statusReadback": "该草稿尚待审核。",
+  "autoPublishAfterReview": true,
+  "currentlyPublishedVersion": "1.10.0",
+  "uploadedVersionVerified": "1.10.1",
+  "storeListingVerified": {
+    "zhCN": true,
+    "en": true,
+    "website": true
+  },
+  "privacyDisclosureVerified": true,
+  "reviewerNotesSaved": true
 }
