@@ -1,7 +1,7 @@
 /** 每次发布在这里维护实际开放的功能，升级介绍与关于页共用。 */
 export const CURRENT_RELEASE = {
-  version: '1.10.0',
-  date: '2026-12-13',
+  version: '1.10.1',
+  date: '2026-12-16',
   highlights: [
     { id: 'bookmarkGrouping', title: 'updateBookmarkGroupingTitle', description: 'updateBookmarkGroupingDescription' },
     { id: 'bookmarksTab', title: 'updateBookmarksTitle', description: 'updateBookmarksDescription' },

@@ -135,6 +135,10 @@ export const About: React.FC<{
               <span className="release-badge release-badge-current">{t('currentVersionBadge')}</span>
             </div>
             <ReleaseHighlights highlights={CURRENT_RELEASE.highlights} />
+            <h4>{t('bugFixes').replace('：', '').replace(':', '')}</h4>
+            <ul>
+              <li><strong>{t('changelog11011Title')}</strong> {t('changelog11011')}</li>
+            </ul>
           </section>
 
           {[RELEASE_190, RELEASE_180, RELEASE_170].map(release => (

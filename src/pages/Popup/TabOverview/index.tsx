@@ -27,6 +27,14 @@ import {
   schedulePopupSceneCacheUpdate,
   writeTabOverviewSnapshot,
 } from '../popupViewCache';
+import {
+  areExpandedRowKeysEqual,
+  GROUP_NONE_ID,
+  markActiveTabInRows,
+  resolveInitialExpandedRowKeys,
+  resolveSyncedExpandedRowKeys,
+  shouldReloadOnTabActivation,
+} from './tabOverviewSync';
 import './style.less';
 import { TranslationKey, useI18n } from '@/common/i18n';
 import { StorageKeyEnum } from '@/common/const';
@@ -70,7 +78,6 @@ interface ClosedTabSnapshot {
   index?: number;
 }
 
-const GROUP_NONE_ID = -1;
 const DEFAULT_GROUP_COLOR = 'grey';
 const EVENT_RELOAD_DELAY = 80;
 
@@ -400,9 +407,14 @@ const TabRowItem: React.FC<{
   );
 });
 
-const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean }> = ({
+const TabOverview: React.FC<{
+  surface?: 'popup' | 'sidepanel';
+  active?: boolean;
+  refreshTick?: number;
+}> = ({
   surface = 'popup',
   active = true,
+  refreshTick = 0,
 }) => {
   const { t } = useI18n();
   const initialSnapshot = useMemo(() => readTabOverviewSnapshot<TabTreeRow>(), []);
@@ -410,19 +422,12 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
   const hasInitialSnapshot = Boolean(initialSnapshot?.rows.length);
   const [dataSource, setDataSource] = useState<TabTreeRow[]>(() => initialSnapshot?.rows || []);
   const [loading, setLoading] = useState(() => !hasInitialSnapshot);
-  const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>(() => {
-    if (initialScene?.expandedRowKeys) {
-      if (hasInitialSnapshot) {
-        const valid = new Set(initialSnapshot!.rows.map(row => row.key));
-        return initialScene.expandedRowKeys.filter(key => valid.has(key));
-      }
-      return initialScene.expandedRowKeys;
-    }
-    if (hasInitialSnapshot) {
-      return initialSnapshot!.rows.filter(row => !row.collapsed).map(row => row.key);
-    }
-    return [];
-  });
+  const [expandedRowKeys, setExpandedRowKeys] = useState<React.Key[]>(() => resolveInitialExpandedRowKeys({
+    snapshotRows: initialSnapshot?.rows,
+    snapshotWindowId: initialSnapshot?.windowId,
+    sceneExpandedRowKeys: initialScene?.expandedRowKeys,
+    sceneWindowId: initialScene?.windowId,
+  }));
   const [selectedTabIds, setSelectedTabIds] = useState<number[]>([]);
   const [batchMode, setBatchMode] = useState(false);
   const [query, setQuery] = useState(() => initialScene?.query || '');
@@ -431,12 +436,19 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
   const [autoCloseLocks, setAutoCloseLocks] = useState<AutoCloseLocks>();
   const [savingGroupId, setSavingGroupId] = useState<number>();
   const initializedRef = useRef(Boolean(initialScene?.expandedRowKeys || hasInitialSnapshot));
+  const previousRowKeysRef = useRef<Set<string> | undefined>(
+    hasInitialSnapshot ? new Set(initialSnapshot!.rows.map(row => row.key)) : undefined,
+  );
+  const pendingGroupCollapseRef = useRef<Map<number, boolean>>(new Map());
   const cachedWindowIdRef = useRef<number | undefined>(initialScene?.windowId ?? initialSnapshot?.windowId);
   const autoCloseEnabledRef = useRef(autoCloseEnabled);
   autoCloseEnabledRef.current = autoCloseEnabled;
   const activeRef = useRef(active);
   activeRef.current = active;
-  const dirtyWhileInactiveRef = useRef(false);
+  const wasActiveRef = useRef(active);
+  const previousRefreshTickRef = useRef(refreshTick);
+  const dirtyWhileInactiveRef = useRef(!active);
+  const requestReloadRef = useRef<(immediate?: boolean) => void>();
   const listRef = useRef<HTMLDivElement>(null);
   const scrollRestoredRef = useRef(false);
   const restoreTimerRef = useRef<number>();
@@ -448,10 +460,20 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
       if (!canUseChromeTabs()) {
         const rows = createDemoRows();
         setDataSource(rows);
-        if (!initializedRef.current) {
-          setExpandedRowKeys(rows.filter(row => !row.collapsed).map(row => row.key));
+        const previousRowKeys = previousRowKeysRef.current;
+        previousRowKeysRef.current = new Set(rows.map(row => row.key));
+        setExpandedRowKeys(previousKeys => {
+          const nextKeys = resolveSyncedExpandedRowKeys({
+            rows,
+            previousExpandedKeys: previousKeys,
+            previousRowKeys,
+            initialized: initializedRef.current,
+            windowChanged: false,
+            liveTabGroups: false,
+          });
           initializedRef.current = true;
-        }
+          return areExpandedRowKeysEqual(previousKeys, nextKeys) ? previousKeys : nextKeys;
+        });
         return;
       }
 
@@ -517,6 +539,8 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
       const windowChanged = cachedWindowIdRef.current !== undefined
         && cachedWindowIdRef.current !== currentWindow.id;
       cachedWindowIdRef.current = currentWindow.id;
+      const previousRowKeys = previousRowKeysRef.current;
+      previousRowKeysRef.current = new Set(rows.map(row => row.key));
 
       setDataSource(rows);
       writeTabOverviewSnapshot({
@@ -525,13 +549,17 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
         autoCloseEnabled: autoCloseEnabledRef.current,
       });
       setExpandedRowKeys(previousKeys => {
-        if (!initializedRef.current || windowChanged) {
-          initializedRef.current = true;
-          return rows.filter(row => !row.collapsed).map(row => row.key);
-        }
-
-        const validKeys = new Set(rows.map(row => row.key));
-        return previousKeys.filter(key => validKeys.has(String(key)));
+        const nextKeys = resolveSyncedExpandedRowKeys({
+          rows,
+          previousExpandedKeys: previousKeys,
+          previousRowKeys,
+          initialized: initializedRef.current,
+          windowChanged,
+          liveTabGroups: true,
+          pendingGroupCollapse: pendingGroupCollapseRef.current,
+        });
+        initializedRef.current = true;
+        return areExpandedRowKeysEqual(previousKeys, nextKeys) ? previousKeys : nextKeys;
       });
       setSelectedTabIds(previousIds => {
         const validIds = new Set(rows.flatMap(row => row.tabIds || []));
@@ -683,6 +711,7 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
 
   const handleToggleGroup = useCallback(async (record: TabTreeRow) => {
     const isExpanded = expandedRowKeys.includes(record.key);
+    const nextCollapsed = isExpanded;
     setExpandedRowKeys(previous => (
       isExpanded
         ? previous.filter(key => key !== record.key)
@@ -694,7 +723,13 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
       && record.groupId !== undefined
       && record.groupId !== GROUP_NONE_ID
     ) {
-      await chrome.tabGroups.update(record.groupId, { collapsed: isExpanded });
+      const groupId = record.groupId;
+      pendingGroupCollapseRef.current.set(groupId, nextCollapsed);
+      try {
+        await chrome.tabGroups.update(groupId, { collapsed: nextCollapsed });
+      } finally {
+        pendingGroupCollapseRef.current.delete(groupId);
+      }
     }
   }, [expandedRowKeys]);
 
@@ -705,13 +740,30 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
     if (canUseChromeTabs()) {
       const currentWindow = await chrome.windows.getCurrent();
       const groups = await chrome.tabGroups.query({ windowId: currentWindow.id });
-      await Promise.all(groups.map(group => chrome.tabGroups.update(group.id, { collapsed: shouldCollapse })));
+      groups.forEach(group => pendingGroupCollapseRef.current.set(group.id, shouldCollapse));
+      try {
+        await Promise.all(groups.map(group => chrome.tabGroups.update(group.id, { collapsed: shouldCollapse })));
+      } finally {
+        groups.forEach(group => pendingGroupCollapseRef.current.delete(group.id));
+      }
     }
   }, [allGroupsExpanded, dataSource]);
 
   const handleOpenTab = useCallback(async (tab: TabTreeRow) => {
     if (!canUseChromeTabs() || tab.tabId === undefined) return;
-    await chrome.tabs.update(tab.tabId, { active: true });
+    const targetTabId = tab.tabId;
+    setDataSource(previousRows => {
+      const nextRows = markActiveTabInRows(previousRows, targetTabId);
+      if (nextRows !== previousRows) {
+        writeTabOverviewSnapshot({
+          windowId: cachedWindowIdRef.current ?? tab.windowId,
+          rows: nextRows,
+          autoCloseEnabled: autoCloseEnabledRef.current,
+        });
+      }
+      return nextRows;
+    });
+    await chrome.tabs.update(targetTabId, { active: true });
     if (tab.windowId !== undefined) await chrome.windows.update(tab.windowId, { focused: true });
   }, []);
 
@@ -790,6 +842,7 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
     let initialPaintReady = false;
     let reloadInProgress = false;
     let reloadRequested = false;
+    let immediateReloadRequested = false;
 
     const runReload = async () => {
       if (disposed) return;
@@ -804,6 +857,7 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
 
       reloadInProgress = true;
       reloadRequested = false;
+      immediateReloadRequested = false;
       dirtyWhileInactiveRef.current = false;
 
       try {
@@ -814,18 +868,35 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
         reloadInProgress = false;
 
         if (reloadRequested && !disposed) {
+          const runImmediately = immediateReloadRequested;
           reloadRequested = false;
-          scheduleReload();
+          immediateReloadRequested = false;
+          requestReload(runImmediately);
         }
       }
     };
 
-    const scheduleReload = () => {
+    const requestReload = (immediate = false) => {
       if (disposed) return;
       if (!activeRef.current || (typeof document !== 'undefined' && document.hidden)) {
         dirtyWhileInactiveRef.current = true;
         return;
       }
+
+      if (immediate) {
+        if (reloadTimer !== undefined) {
+          window.clearTimeout(reloadTimer);
+          reloadTimer = undefined;
+        }
+        if (!initialPaintReady || reloadInProgress) {
+          reloadRequested = true;
+          immediateReloadRequested = true;
+          return;
+        }
+        void runReload();
+        return;
+      }
+
       if (!initialPaintReady || reloadInProgress) {
         reloadRequested = true;
         return;
@@ -838,6 +909,21 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
       }, EVENT_RELOAD_DELAY);
     };
 
+    const scheduleReload = () => requestReload(false);
+    const handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        requestReload(true);
+      } else {
+        dirtyWhileInactiveRef.current = true;
+      }
+    };
+    const handleWindowFocusChanged = (windowId: number) => {
+      if (typeof chrome !== 'undefined' && windowId === chrome.windows?.WINDOW_ID_NONE) return;
+      scheduleReload();
+    };
+
+    requestReloadRef.current = requestReload;
+
     // 让弹窗首帧完成上屏后立即拉取最新标签数据，无需额外人为定时器等待。
     firstFrame = window.requestAnimationFrame(() => {
       initialPaintReady = true;
@@ -847,6 +933,9 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
     if (!canUseChromeTabs()) {
       return () => {
         disposed = true;
+        if (requestReloadRef.current === requestReload) {
+          requestReloadRef.current = undefined;
+        }
         window.cancelAnimationFrame(firstFrame);
         if (reloadTimer !== undefined) window.clearTimeout(reloadTimer);
       };
@@ -867,23 +956,48 @@ const TabOverview: React.FC<{ surface?: 'popup' | 'sidepanel'; active?: boolean 
       chrome.tabGroups.onMoved,
     ];
     events.forEach(event => event.addListener(scheduleReload));
-    document.addEventListener('visibilitychange', scheduleReload);
+    chrome.windows?.onFocusChanged?.addListener(handleWindowFocusChanged);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       disposed = true;
+      if (requestReloadRef.current === requestReload) {
+        requestReloadRef.current = undefined;
+      }
       window.cancelAnimationFrame(firstFrame);
       if (reloadTimer !== undefined) window.clearTimeout(reloadTimer);
       events.forEach(event => event.removeListener(scheduleReload));
-      document.removeEventListener('visibilitychange', scheduleReload);
+      chrome.windows?.onFocusChanged?.removeListener(handleWindowFocusChanged);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
     };
   }, [reloadTabs]);
 
   useEffect(() => {
-    if (active && dirtyWhileInactiveRef.current) {
-      dirtyWhileInactiveRef.current = false;
-      void reloadTabs().catch(error => console.error('Failed to reload tabs on activation', error));
+    const shouldReload = shouldReloadOnTabActivation(
+      wasActiveRef.current,
+      active,
+      previousRefreshTickRef.current,
+      refreshTick,
+    );
+    wasActiveRef.current = active;
+    previousRefreshTickRef.current = refreshTick;
+
+    if (!shouldReload && !(active && dirtyWhileInactiveRef.current)) {
+      return;
     }
-  }, [active, reloadTabs]);
+
+    dirtyWhileInactiveRef.current = false;
+    requestReloadRef.current?.(true);
+
+    if (canUseChromeTabs() && chrome.storage?.session) {
+      void chrome.storage.sync.get(StorageKeyEnum.SETTING).then(stored => {
+        setAutoCloseEnabled(stored[StorageKeyEnum.SETTING]?.autoCloseEnabled === true);
+      }).catch(error => console.error('Failed to refresh auto-close settings', error));
+      void getAutoCloseLocks().then(locks => {
+        setAutoCloseLocks(locks);
+      }).catch(error => console.error('Failed to refresh auto-close locks', error));
+    }
+  }, [active, refreshTick]);
 
   useEffect(() => () => {
     if (restoreTimerRef.current !== undefined) window.clearTimeout(restoreTimerRef.current);

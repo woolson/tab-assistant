@@ -271,6 +271,7 @@ const PopupApp: React.FC<{
     scene: initialScene,
   }));
   const [settingsTab, setSettingsTab] = useState<SettingsTab>(() => resolveInitialSettingsTab());
+  const [tabOverviewRefreshTick, setTabOverviewRefreshTick] = useState(0);
   const [showWhatsNew, setShowWhatsNew] = useState(previewUpdateNotice);
   const [savingUpdateNotice, setSavingUpdateNotice] = useState(false);
   const [highlightSetting, setHighlightSetting] = useState<SettingsGuideSection>();
@@ -456,6 +457,9 @@ const PopupApp: React.FC<{
   };
 
   const changePage = (page: PopupPageKey) => {
+    if (page === 'tabOverview' && visibleKey === 'tabOverview') {
+      setTabOverviewRefreshTick(prev => prev + 1);
+    }
     if (page === 'setting' && visibleKey !== 'setting') {
       setSettingsTab(resolveInitialSettingsTab());
     }
@@ -597,7 +601,11 @@ const PopupApp: React.FC<{
                   }}
                 >
                   {pageKey === 'tabOverview' && (
-                    <TabOverview surface={surface} active={isPaneActive} />
+                    <TabOverview
+                      surface={surface}
+                      active={isPaneActive}
+                      refreshTick={tabOverviewRefreshTick}
+                    />
                   )}
                   {pageKey === 'bookmarks' && (
                     resolvedPageComponents.bookmarks
