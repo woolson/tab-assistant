@@ -1,6 +1,6 @@
 # TabAssistant 隐私政策
 
-更新日期为 2026 年 12 月 13 日，适用于 1.10.0。
+更新日期为 2026 年 12 月 16 日，适用于 1.10.1。
 
 TabAssistant 由 Woolson Lee 提供，用于查找和整理浏览器标签页。本版在用户的浏览器中处理标签页、收藏夹、历史记录和扩展设置，不向开发者服务器上传这些数据。
 
@@ -63,7 +63,7 @@ TabAssistant 对用户数据的使用遵守 Chrome 应用商店用户数据政�
 
 # TabAssistant Privacy Policy
 
-Updated December 13, 2026. Applies to version 1.10.0.
+Updated December 16, 2026. Applies to version 1.10.1.
 
 TabAssistant is provided by Woolson Lee to help users find and organize browser tabs. This version processes tabs, bookmarks, browsing history, and extension settings in the user's browser. It does not upload this information to developer-operated servers.
 
